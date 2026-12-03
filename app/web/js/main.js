@@ -1,0 +1,47 @@
+import { api } from './api.js';
+import { initModal } from './modal.js';
+import * as rules from './rules.js';
+import * as run from './run.js';
+import * as settings from './settings.js';
+import * as theme from './theme.js';
+import { $ } from './util.js';
+
+const SCREENS = ['run', 'rules', 'connections', 'team', 'appearance'];
+
+export function showScreen(name) {
+    SCREENS.forEach((s) => ($('screen-' + s).hidden = s !== name));
+    document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.screen === name));
+}
+
+export async function boot() {
+    // Python дёргает эти функции через evaluate_js — они должны быть глобальными.
+    window.appendLog = run.appendLog;
+    window.ticketProgress = run.ticketProgress;
+    window.telegramProgress = run.telegramProgress;
+
+    document.querySelectorAll('.nav-item').forEach((n) => (n.onclick = () => showScreen(n.dataset.screen)));
+    initModal();
+
+    try {
+        const s = await api.get_settings();
+        theme.init(s.theme);
+        settings.init(s);
+        run.init(s, showScreen);
+        rules.init().catch(() => {});
+
+        if (s.valid) {
+            showScreen('run');
+        } else {
+            settings.showSettingsBanner('Первый запуск: заполни обязательные поля, чтобы начать.');
+            showScreen('connections');
+        }
+    } finally {
+        // даже если мост упал — окно не должно остаться пустым
+        document.documentElement.classList.remove('booting');
+    }
+}
+
+export function start() {
+    if (globalThis.pywebview?.api?.get_settings) boot();
+    else window.addEventListener('pywebviewready', boot, { once: true });
+}
