@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { initModal } from '../js/modal.js';
 import * as run from '../js/run.js';
 import { state } from '../js/state.js';
 
@@ -498,14 +499,43 @@ describe('review fixes', () => {
         expect($('run-banner').classList.contains('hidden')).toBe(false);
     });
 
-    it('Escape is ignored while the modal is open', async () => {
+    it('Escape closes the modal without clearing the selection', async () => {
+        initModal();
         await load(three3());
         click(sumOf('DEV-1'), { ctrlKey: true });
         click(sumOf('DEV-2'), { ctrlKey: true });
         $('btn-preview').click();
         expect($('modal').classList.contains('hidden')).toBe(false);
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect($('modal').classList.contains('hidden')).toBe(true);
         expect(state.selection.size).toBe(2);
+    });
+
+    it('execute keeps the earlier log and adds a separator', async () => {
+        await load();
+        run.appendLog('fetch line');
+        mockApi.execute.mockResolvedValue({ results: [], telegram_ok: true, telegram_error: '', message: '' });
+        await run.onExecute();
+        expect($('log').textContent).toContain('fetch line');
+        expect($('log').textContent).toContain('── Выполнение ──');
+    });
+
+    it('appendLog reveals the log panel', async () => {
+        await load();
+        expect($('log-panel').classList.contains('hidden')).toBe(true);
+        run.appendLog('x');
+        expect($('log-panel').classList.contains('hidden')).toBe(false);
+    });
+
+    it('setMode survives a set_ui_prefs rejection', async () => {
+        await load();
+        mockApi.set_ui_prefs.mockRejectedValue(new Error('bridge'));
+        const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+        run.setMode('gitlab');
+        await new Promise((r) => setTimeout(r, 0));
+        expect(document.querySelector('#mode-seg .on').dataset.mode).toBe('gitlab');
+        expect(err).toHaveBeenCalled();
+        err.mockRestore();
     });
 
     it('meta uses correct plurals', async () => {

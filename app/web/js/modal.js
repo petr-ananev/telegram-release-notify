@@ -14,7 +14,9 @@ export function closeModal() {
 }
 
 const onKeydown = (e) => {
-    if (e.key === 'Escape') closeModal();
+    if (e.key !== 'Escape' || $('modal').classList.contains('hidden')) return;
+    closeModal();
+    e.stopImmediatePropagation();
 };
 
 export function initModal() {

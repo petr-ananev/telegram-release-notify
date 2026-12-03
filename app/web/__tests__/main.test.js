@@ -45,10 +45,13 @@ describe('main', () => {
         expect(document.querySelector('#mode-seg .on').dataset.mode).toBe('gitlab');
     });
 
-    it('removes booting even if get_settings fails', async () => {
+    it('shows a run banner and removes booting if get_settings fails', async () => {
         mockApi.get_settings.mockRejectedValue(new Error('bridge down'));
-        await expect(boot()).rejects.toThrow('bridge down');
+        await boot();
         expect(document.documentElement.classList.contains('booting')).toBe(false);
+        expect($('screen-run').hidden).toBe(false);
+        expect($('run-banner').classList.contains('hidden')).toBe(false);
+        expect($('run-banner').textContent).toContain('Не удалось загрузить настройки: bridge down');
     });
 
     it('showScreen marks the active nav item', () => {

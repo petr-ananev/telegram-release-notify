@@ -4,7 +4,7 @@ import * as rules from './rules.js';
 import * as run from './run.js';
 import * as settings from './settings.js';
 import * as theme from './theme.js';
-import { $ } from './util.js';
+import { $, esc } from './util.js';
 
 const SCREENS = ['run', 'rules', 'connections', 'team', 'appearance'];
 
@@ -35,6 +35,9 @@ export async function boot() {
             settings.showSettingsBanner('Первый запуск: заполни обязательные поля, чтобы начать.');
             showScreen('connections');
         }
+    } catch (e) {
+        showScreen('run');
+        run.showBanner(esc(`Не удалось загрузить настройки: ${e?.message || e}`));
     } finally {
         // даже если мост упал — окно не должно остаться пустым
         document.documentElement.classList.remove('booting');

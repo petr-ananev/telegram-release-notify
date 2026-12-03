@@ -77,7 +77,7 @@ export function setMode(mode, { persist = true } = {}) {
     $('fields-manual').classList.toggle('hidden', gitlab);
     $('commits-wrap').classList.toggle('hidden', gitlab);
     if (gitlab && !$('gitlab-tags').children.length) loadGitlabTags();
-    if (persist) api.set_ui_prefs({ last_input_mode: mode });
+    if (persist) api.set_ui_prefs({ last_input_mode: mode }).catch((e) => console.error(e));
 }
 
 function onModeClick(mode) {
@@ -400,6 +400,7 @@ function onKeydown(e) {
 // ── выполнение ──────────────────────────────────────────────────────────────
 export function appendLog(line) {
     const log = $('log');
+    $('log-panel').classList.remove('hidden');
     log.textContent += line + '\n';
     log.scrollTop = log.scrollHeight;
     const n = log.textContent.split('\n').length - 1;
@@ -474,8 +475,7 @@ export async function onExecute() {
         t.result = undefined;
         t.progress = undefined;
     }
-    $('log').textContent = '';
-    $('log-panel').classList.remove('hidden');
+    appendLog('── Выполнение ──');
     showBanner(null);
     render();
 
