@@ -2,9 +2,9 @@
 export const api = new Proxy(
     {},
     {
-        get:
-            (_target, name) =>
-            (...args) =>
-                globalThis.pywebview.api[name](...args),
+        get: (_target, name) =>
+            typeof name !== 'string' || name === 'then'
+                ? undefined
+                : async (...args) => globalThis.pywebview.api[name](...args),
     },
 );

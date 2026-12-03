@@ -37,6 +37,9 @@ textarea {
 .hidden {
     display: none !important;
 }
+[hidden] {
+    display: none !important;
+}
 .grow {
     flex: 1;
 }
@@ -105,6 +108,7 @@ textarea {
     display: flex;
     flex-direction: column;
     background: var(--field);
+    border: 1px solid var(--field-border);
     border-radius: 12px;
     padding: 6px 12px;
     min-width: 150px;
@@ -154,7 +158,7 @@ textarea {
     color: var(--muted);
 }
 .seg button.on {
-    background: var(--panel);
+    background: var(--seg-on);
     color: var(--text);
     font-weight: 600;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
@@ -316,6 +320,7 @@ textarea {
 }
 
 /* массовая панель */
+/* translateX(-40%) вместо -50%: смещение на ширину сайдбара (200px), чтобы панель центрировалась по контенту */
 .bulk-bar {
     position: fixed;
     left: 50%;

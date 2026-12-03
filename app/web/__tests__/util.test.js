@@ -5,6 +5,9 @@ describe('esc', () => {
     it('escapes html and quotes', () => {
         expect(esc('<a href="x">&</a>')).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;');
     });
+    it('escapes single quotes', () => {
+        expect(esc("it's")).toBe('it&#39;s');
+    });
     it('treats null/undefined as empty', () => {
         expect(esc(null)).toBe('');
         expect(esc(undefined)).toBe('');
@@ -34,6 +37,15 @@ describe('tags', () => {
             '26.3.0-rc1',
             'latest',
         ]);
+    });
+    it('compareTags does not throw on unparsable and sorts them after parsable', () => {
+        expect(compareTags('latest', '1.0.0-rc1')).toBeGreaterThan(0);
+        expect(compareTags('1.0.0-rc1', 'latest')).toBeLessThan(0);
+        expect(compareTags('a', 'b')).toBe(0);
+    });
+    it('parseTag handles null/undefined', () => {
+        expect(parseTag(null)).toEqual({ release: '', rc: '' });
+        expect(parseTag(undefined)).toEqual({ release: '', rc: '' });
     });
     it('parseTag splits release and rc', () => {
         expect(parseTag('26.1.0-rc7')).toEqual({ release: '26.1.0', rc: '7' });

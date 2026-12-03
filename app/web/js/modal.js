@@ -13,9 +13,15 @@ export function closeModal() {
     $('modal').classList.add('hidden');
 }
 
+const onKeydown = (e) => {
+    if (e.key === 'Escape') closeModal();
+};
+
 export function initModal() {
     $('modal-close').onclick = closeModal;
     $('modal').onclick = (e) => {
         if (e.target.id === 'modal') closeModal();
     };
+    document.removeEventListener('keydown', onKeydown);
+    document.addEventListener('keydown', onKeydown);
 }

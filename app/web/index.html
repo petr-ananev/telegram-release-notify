@@ -124,6 +124,7 @@
                                     ><small>Bot token</small><input id="s-bot-token" type="password" /><button
                                         type="button"
                                         class="eye"
+                                        aria-label="Показать или скрыть"
                                         data-target="s-bot-token"
                                     >
                                         👁
@@ -149,6 +150,7 @@
                                     ><small>Пароль</small><input id="s-jira-pass" type="password" /><button
                                         type="button"
                                         class="eye"
+                                        aria-label="Показать или скрыть"
                                         data-target="s-jira-pass"
                                     >
                                         👁
@@ -169,6 +171,7 @@
                                     ><small>Токен</small><input id="s-gitlab-token" type="password" /><button
                                         type="button"
                                         class="eye"
+                                        aria-label="Показать или скрыть"
                                         data-target="s-gitlab-token"
                                     >
                                         👁
@@ -241,8 +244,8 @@
         </div>
 
         <div class="modal hidden" id="modal">
-            <div class="modal-card">
-                <div class="modal-h"><b id="modal-title"></b><button class="bb-x" id="modal-close">✕</button></div>
+            <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+                <div class="modal-h"><b id="modal-title"></b><button class="bb-x" id="modal-close" aria-label="Закрыть">✕</button></div>
                 <div class="modal-body" id="modal-body"></div>
             </div>
         </div>

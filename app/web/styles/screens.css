@@ -115,7 +115,7 @@
     color: var(--muted);
 }
 .theme-mini button.on {
-    background: var(--panel);
+    background: var(--seg-on);
     color: var(--text);
     font-weight: 600;
 }

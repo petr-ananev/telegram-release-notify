@@ -5,7 +5,8 @@ export const esc = (s) =>
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 
 // Компоненты версии могут быть буквенными (26.3.X-rc1). По правилу semver
 // числовой компонент младше буквенного, буквенные сравниваются лексикографически.
@@ -20,6 +21,7 @@ export function versionKey(tag) {
 export function compareTags(a, b) {
     const ka = versionKey(a),
         kb = versionKey(b);
+    if (!ka || !kb) return (ka ? -1 : 0) - (kb ? -1 : 0);
     for (let i = 0; i < ka.length; i++) {
         if (ka[i][0] !== kb[i][0]) return ka[i][0] - kb[i][0];
         if (ka[i][1] !== kb[i][1]) return ka[i][1] - kb[i][1];
@@ -35,8 +37,8 @@ export function sortTagsDesc(tags) {
 }
 
 export function parseTag(tag) {
-    const m = String(tag).match(/^v?(.*?)-rc(.+)$/);
-    return m ? { release: m[1], rc: m[2] } : { release: tag, rc: '' };
+    const m = String(tag ?? '').match(/^v?(.*?)-rc(.+)$/);
+    return m ? { release: m[1], rc: m[2] } : { release: String(tag ?? ''), rc: '' };
 }
 
 export function initials(login) {
