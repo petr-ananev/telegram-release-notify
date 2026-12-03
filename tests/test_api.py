@@ -120,3 +120,100 @@ def test_parse_and_fetch_unknown_type_is_auto_skipped(api, monkeypatch):
     t = res["tickets"][0]
     assert t["skip_reason"] == "unknown_type"   # Bug нет в тестовой матрице WF
     assert t["target"] == "DEV Ready For Testing"
+
+
+def _no_call(*args, **kwargs):
+    raise AssertionError("must not be called")
+
+
+def test_execute_rule_target_and_assign(api, monkeypatch, sent):
+    api._issues = {"T-1": _issue("T-1")}
+    api._targets = {"T-1": ("Testing", None)}
+    targets = []
+    monkeypatch.setattr(api_mod.jira_client, "transition_to",
+                        lambda j, i, m, t, log=None: (targets.append(t), TransitionResult(True, 2))[1])
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa",
+                        lambda i, testers, lead, log=None: AssignResult(True, "lead"))
+
+    res = api.execute(["T-1"], "QA", "26.1.0", "7")
+
+    assert targets == ["Testing"]
+    assert res["results"] == [{"key": "T-1", "ok": True, "skipped": False, "steps": 2,
+                               "assignee": "lead", "detail": ""}]
+    assert res["telegram_ok"] is True
+    assert "T-1" in res["message"] and sent == [res["message"]]
+
+
+def test_execute_override_none_skips_status_and_assignee(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1")}
+    api._targets = {"T-1": ("Testing", None)}
+    monkeypatch.setattr(api_mod.jira_client, "transition_to", _no_call)
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa", _no_call)
+    res = api.execute(["T-1"], "QA", "1", "1", {"T-1": None})
+    assert res["results"][0]["skipped"] is True
+    assert res["results"][0]["ok"] is True
+
+
+def test_execute_auto_skip_without_override(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1", status="Testing")}
+    api._targets = {"T-1": ("Testing", "already")}
+    monkeypatch.setattr(api_mod.jira_client, "transition_to", _no_call)
+    res = api.execute(["T-1"], "QA", "1", "1")
+    assert res["results"][0]["skipped"] is True
+
+
+def test_execute_override_non_qa_status_does_not_assign(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1")}
+    api._targets = {"T-1": ("Testing", None)}
+    targets = []
+    monkeypatch.setattr(api_mod.jira_client, "transition_to",
+                        lambda j, i, m, t, log=None: (targets.append(t), TransitionResult(True, 1))[1])
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa", _no_call)
+    res = api.execute(["T-1"], "QA", "1", "1", {"T-1": "Review"})
+    assert targets == ["Review"]
+    assert res["results"][0]["assignee"] is None
+
+
+def test_execute_assign_failure_marks_result(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1")}
+    api._targets = {"T-1": ("Testing", None)}
+    monkeypatch.setattr(api_mod.jira_client, "transition_to",
+                        lambda *a, **k: TransitionResult(True, 1))
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa",
+                        lambda *a, **k: AssignResult(False, None, "не задан QA-лид"))
+    r = api.execute(["T-1"], "QA", "1", "1")["results"][0]
+    assert r["ok"] is False and r["detail"] == "не задан QA-лид"
+
+
+def test_execute_reports_progress(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1")}
+    api._targets = {"T-1": ("Testing", "already")}
+    api._window = MagicMock()
+    api.execute(["T-1"], "QA", "1", "1")
+    calls = [c.args[0] for c in api._window.evaluate_js.call_args_list]
+    assert 'ticketProgress("T-1", "running")' in calls
+    assert any(c.startswith('ticketProgress("T-1", "done", {') for c in calls)
+    assert 'telegramProgress("sending")' in calls
+
+
+def test_retry_none_target_is_noop(api, monkeypatch):
+    monkeypatch.setattr(api_mod.jira_client, "transition_to", _no_call)
+    assert api.retry_ticket("T-1", None)["skipped"] is True
+
+
+def test_retry_reloads_issue(api, monkeypatch):
+    fresh = _issue("T-1", status="Review")
+    api._jira.issue.return_value = fresh
+    seen = []
+    monkeypatch.setattr(api_mod.jira_client, "transition_to",
+                        lambda j, i, m, t, log=None: (seen.append(i), TransitionResult(True, 1))[1])
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa",
+                        lambda *a, **k: AssignResult(True, "lead"))
+    res = api.retry_ticket("T-1", "Testing")
+    assert seen == [fresh] and api._issues["T-1"] is fresh
+    assert res["ok"] is True and res["assignee"] == "lead"
+
+
+def test_resend_returns_message(api, sent):
+    api._last_message = "hello"
+    assert api.resend_telegram() == {"ok": True, "error": "", "message": "hello"}
