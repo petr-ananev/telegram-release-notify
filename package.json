@@ -2,7 +2,6 @@
     "name": "telegram-release-notify",
     "version": "1.0.0",
     "description": "Инструмент для отправки уведомлений о релизе в Telegram-чат",
-    "main": "app.js",
     "scripts": {
         "test": "vitest",
         "test:ci": "npm run test -- --reporter=verbose --coverage --coverage.reporter=text",
