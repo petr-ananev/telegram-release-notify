@@ -9,6 +9,14 @@ from .resources import resource_path
 
 Log = Callable[[str], None]
 
+DEFAULT_RULES: list[tuple[str, str]] = [
+    ("Bug", "DEV Ready For Testing"),
+    ("Sub-task", "Closed"),
+]
+DEFAULT_TARGET = "Testing"
+# Статусы, при переводе в которые тикет переназначается на QA.
+QA_STATUSES: tuple[str, ...] = ("Testing", "DEV Ready For Testing")
+
 
 def connect(cfg: Config) -> JIRA:
     return JIRA(f"https://{cfg.jira_host}",
@@ -129,6 +137,26 @@ def change_assignee(issue: Issue, qa_testers: list[str], qa_lead: str,
         return False
 
 
+def resolve_target(issue: Issue) -> tuple[str, str]:
+    """(целевой статус, причина) по правилам по умолчанию."""
+    issue_type = issue.fields.issuetype.name
+    for rule_type, status in DEFAULT_RULES:
+        if rule_type == issue_type:
+            return status, rule_type
+    return DEFAULT_TARGET, "по умолчанию"
+
+
 def target_status_for(issue: Issue) -> str:
-    return {"Bug": "DEV Ready For Testing", "Sub-task": "Closed"}.get(
-        issue.fields.issuetype.name, "Testing")
+    return resolve_target(issue)[0]
+
+
+def default_rules() -> dict:
+    return {
+        "rules": [{"type": t, "status": s} for t, s in DEFAULT_RULES],
+        "default": DEFAULT_TARGET,
+        "qa_statuses": list(QA_STATUSES),
+    }
+
+
+def should_assign(issue_type: str, effective_target: str) -> bool:
+    return issue_type != "Sub-task" and effective_target in QA_STATUSES
