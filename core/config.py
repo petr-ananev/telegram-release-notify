@@ -1,11 +1,16 @@
 import json
 import os
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 APP_NAME = "release-notify"
+THEMES = ("light", "dark", "system")
+INPUT_MODES = ("manual", "gitlab")
+
+_LOCK = threading.Lock()
 
 
 def settings_path() -> Path:
@@ -26,6 +31,8 @@ class Config:
     gitlab_host: str = ""
     gitlab_token: str = ""
     gitlab_project: str = ""
+    theme: str = "system"
+    last_input_mode: str = "manual"
 
     def is_valid(self) -> bool:
         return all([self.bot_token, self.chat_id, self.jira_host,
@@ -49,17 +56,30 @@ _ENV_MAP = {
 }
 
 
+def _read_json(p: Path) -> dict:
+    if not p.exists():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_json(p: Path, data: dict) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _choice(value, allowed: tuple[str, ...], default: str) -> str:
+    return value if value in allowed else default
+
+
 def load_config(path: Path | None = None, load_env_file: bool = True) -> Config:
     """settings.json приоритетнее; отсутствующие в нём ключи берутся из env/.env."""
     if load_env_file:
         load_dotenv()
-    p = path or settings_path()
-    data: dict = {}
-    if p.exists():
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            data = {}
+    data = _read_json(path or settings_path())
 
     cfg = Config()
     for attr, env_key in _ENV_MAP.items():
@@ -75,11 +95,23 @@ def load_config(path: Path | None = None, load_env_file: bool = True) -> Config:
     else:
         raw = os.environ.get("JIRA_QA_TESTERS", "")
         cfg.qa_testers = [u.strip() for u in raw.split(",") if u.strip()]
+
+    # UI-настройки живут только в settings.json, без env-fallback.
+    cfg.theme = _choice(data.get("theme"), THEMES, "system")
+    cfg.last_input_mode = _choice(data.get("last_input_mode"), INPUT_MODES, "manual")
     return cfg
 
 
 def save_config(cfg: Config, path: Path | None = None) -> None:
+    with _LOCK:
+        _write_json(path or settings_path(), cfg.__dict__)
+
+
+def update_settings(patch: dict, path: Path | None = None) -> None:
+    """Частичное обновление settings.json: меняет только ключи из patch,
+    значения из env в файл не попадают."""
     p = path or settings_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(cfg.__dict__, ensure_ascii=False, indent=2),
-                 encoding="utf-8")
+    with _LOCK:
+        data = _read_json(p)
+        data.update(patch)
+        _write_json(p, data)

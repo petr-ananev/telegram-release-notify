@@ -1,6 +1,6 @@
 import json
 
-from core.config import Config, load_config, save_config
+from core.config import Config, load_config, save_config, update_settings
 
 
 def test_settings_json_has_priority_over_env(tmp_path, monkeypatch):
@@ -115,3 +115,46 @@ def test_gitlab_fields_do_not_affect_is_valid():
                   jira_username="u", jira_password="p")
     assert base.is_valid()
     assert Config(gitlab_host="h").is_valid() is False
+
+
+def test_ui_prefs_defaults(tmp_path):
+    cfg = load_config(path=tmp_path / "missing.json", load_env_file=False)
+    assert cfg.theme == "system"
+    assert cfg.last_input_mode == "manual"
+
+
+def test_ui_prefs_from_json(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"theme": "dark", "last_input_mode": "gitlab"}), encoding="utf-8")
+    cfg = load_config(path=p, load_env_file=False)
+    assert cfg.theme == "dark"
+    assert cfg.last_input_mode == "gitlab"
+
+
+def test_ui_prefs_invalid_values_fall_back(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"theme": "pink", "last_input_mode": 5}), encoding="utf-8")
+    cfg = load_config(path=p, load_env_file=False)
+    assert cfg.theme == "system"
+    assert cfg.last_input_mode == "manual"
+
+
+def test_update_settings_patches_only_given_keys(tmp_path, monkeypatch):
+    monkeypatch.setenv("JIRA_PASSWORD", "secret-from-env")
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"bot_token": "t"}), encoding="utf-8")
+    update_settings({"theme": "dark"}, path=p)
+    assert json.loads(p.read_text(encoding="utf-8")) == {"bot_token": "t", "theme": "dark"}
+
+
+def test_update_settings_creates_file(tmp_path):
+    p = tmp_path / "sub" / "settings.json"
+    update_settings({"theme": "light"}, path=p)
+    assert json.loads(p.read_text(encoding="utf-8")) == {"theme": "light"}
+
+
+def test_update_settings_overwrites_corrupt_file(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text("{oops", encoding="utf-8")
+    update_settings({"theme": "light"}, path=p)
+    assert json.loads(p.read_text(encoding="utf-8")) == {"theme": "light"}
