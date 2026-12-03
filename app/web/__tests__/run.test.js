@@ -283,4 +283,113 @@ describe('bulk selection', () => {
     });
 });
 
-// EXECUTE-TESTS
+describe('execute', () => {
+    const OK = { key: 'DEV-1', ok: true, skipped: false, steps: 2, assignee: 'ivanova', detail: '' };
+    const OK_RES = {
+        results: [OK],
+        telegram_ok: true,
+        telegram_error: '',
+        message: '📋 На QA 26.1.0-rc7:\n\n<a href="https://jira.x/browse/DEV-1">DEV-1 - Fix export</a>',
+    };
+
+    it('sends selected keys and only manual overrides', async () => {
+        await load([T(), T({ key: 'DEV-2' }), T({ key: 'DEV-3', status: 'Testing', skip_reason: 'already' })]);
+        pill('DEV-2').click();
+        pick('Review');
+        mockApi.execute.mockResolvedValue({ results: [], telegram_ok: true, telegram_error: '', message: '' });
+        await run.onExecute();
+        expect(mockApi.execute).toHaveBeenCalledWith(['DEV-1', 'DEV-2', 'DEV-3'], 'QA', '26.1.0', '7', { 'DEV-2': 'Review' });
+    });
+
+    it('renders results, the telegram banner and locks inputs', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue(OK_RES);
+        await run.onExecute();
+        expect(state.phase).toBe('done');
+        expect(row('DEV-1').querySelector('.res.ok')).not.toBeNull();
+        expect(why('DEV-1')).toBe('назначен ivanova');
+        expect($('tg-banner').classList.contains('ok')).toBe(true);
+        expect($('btn-main').textContent).toBe('Новый прогон');
+        expect($('run-kicker').textContent).toBe('Запуск / результат');
+        expect($('env').disabled).toBe(true);
+    });
+
+    it('progress callbacks update rows while running', async () => {
+        await load();
+        let resolve;
+        mockApi.execute.mockReturnValue(new Promise((r) => (resolve = r)));
+        const pending = run.onExecute();
+        expect(state.phase).toBe('running');
+        expect($('btn-main').textContent).toBe('Выполняется…');
+        run.ticketProgress('DEV-1', 'running');
+        expect(row('DEV-1').querySelector('.spinner')).not.toBeNull();
+        run.ticketProgress('DEV-1', 'done', OK);
+        expect(row('DEV-1').querySelector('.res.ok')).not.toBeNull();
+        run.telegramProgress('sending');
+        expect($('tg-banner').textContent).toContain('Отправляю');
+        resolve(OK_RES);
+        await pending;
+        expect(state.phase).toBe('done');
+    });
+
+    it('a failed ticket can be retried', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue({
+            ...OK_RES,
+            results: [{ key: 'DEV-1', ok: false, skipped: false, steps: 0, assignee: null, detail: 'нет пути' }],
+        });
+        await run.onExecute();
+        expect(why('DEV-1')).toContain('нет пути');
+        mockApi.retry_ticket.mockResolvedValue(OK);
+        row('DEV-1').querySelector('[data-act="retry"]').click();
+        await vi.waitFor(() => expect(why('DEV-1')).toBe('назначен ivanova'));
+        expect(mockApi.retry_ticket).toHaveBeenCalledWith('DEV-1', 'Testing');
+    });
+
+    it('telegram failure offers resend', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue({ ...OK_RES, telegram_ok: false, telegram_error: 'timeout' });
+        await run.onExecute();
+        expect($('tg-banner').classList.contains('err')).toBe(true);
+        expect($('tg-banner').textContent).toContain('timeout');
+        mockApi.resend_telegram.mockResolvedValue({ ok: true, error: '', message: OK_RES.message });
+        $('btn-resend').click();
+        await vi.waitFor(() => expect($('tg-banner').classList.contains('ok')).toBe(true));
+    });
+
+    it('«Показать сообщение» shows the text that was sent', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue(OK_RES);
+        await run.onExecute();
+        $('btn-show-msg').click();
+        expect($('modal').classList.contains('hidden')).toBe(false);
+        expect($('modal-body').textContent).toContain('DEV-1 - Fix export');
+    });
+
+    it('busy keeps the review phase with a banner', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue({ error: 'busy' });
+        await run.onExecute();
+        expect(state.phase).toBe('review');
+        expect($('run-banner').classList.contains('hidden')).toBe(false);
+    });
+
+    it('«Новый прогон» clears the list but keeps inputs', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue(OK_RES);
+        await run.onExecute();
+        $('btn-main').click();
+        expect(state.phase).toBe('input');
+        expect($('ticket-list').classList.contains('hidden')).toBe(true);
+        expect($('release').value).toBe('26.1.0');
+        expect($('run-title').textContent).toBe('Новый релиз');
+        expect($('env').disabled).toBe(false);
+    });
+
+    it('appendLog writes lines and counts them', () => {
+        run.init({ ...DEFAULT_SETTINGS }, nav);
+        run.appendLog('a');
+        expect($('log').textContent).toBe('a\n');
+        expect($('log-count').textContent).toBe('1 строка');
+    });
+});
