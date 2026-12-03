@@ -84,3 +84,39 @@ def test_busy_guard(api):
     assert api.execute(["T-1"], "QA", "1", "1") == {"error": "busy"}
     assert api.parse_and_fetch("x") == {"error": "busy"}
     assert api.retry_ticket("T-1", "Testing") == {"error": "busy"}
+
+
+def test_parse_and_fetch_enriches_tickets(api, monkeypatch):
+    issue = _issue("DEV-1")
+    issue.fields.reporter.name = "t1"
+    comp = MagicMock()
+    comp.name = "Talys.SDE.BackEnd"
+    issue.fields.components = [comp]
+    monkeypatch.setattr(api_mod.jira_client, "connect", lambda cfg: MagicMock())
+    monkeypatch.setattr(api_mod.jira_client, "find_issues",
+                        lambda jira, tickets, log=None: ([issue], {}))
+
+    res = api.parse_and_fetch("abc(DEV-1 fix)\n\n")
+
+    t = res["tickets"][0]
+    assert t["target"] == "Testing"
+    assert t["rule"] == "по умолчанию"
+    assert t["skip_reason"] is None
+    assert t["assignee"] == "t1"
+    assert t["components"] == ["Talys.SDE.BackEnd"]
+    assert [s["status"] for s in t["statuses"]][:2] == ["Blocked", "Review"]
+    assert res["commit_count"] == 1
+    assert res["qa_statuses"] == ["Testing", "DEV Ready For Testing"]
+    assert api._targets["DEV-1"] == ("Testing", None)
+
+
+def test_parse_and_fetch_unknown_type_is_auto_skipped(api, monkeypatch):
+    issue = _issue("DEV-2", type_name="Bug", status="DEV Ready For Testing")
+    issue.fields.components = []
+    monkeypatch.setattr(api_mod.jira_client, "connect", lambda cfg: MagicMock())
+    monkeypatch.setattr(api_mod.jira_client, "find_issues",
+                        lambda jira, tickets, log=None: ([issue], {}))
+    res = api.parse_and_fetch("x(DEV-2)")
+    t = res["tickets"][0]
+    assert t["skip_reason"] == "unknown_type"   # Bug нет в тестовой матрице WF
+    assert t["target"] == "DEV Ready For Testing"
