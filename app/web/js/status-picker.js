@@ -2,16 +2,21 @@ import { $, esc, plural } from './util.js';
 
 let onDocKey = null;
 let onDocDown = null;
+let onDocScroll = null;
 
 export function closePicker() {
     const pop = $('status-popover');
     if (pop) pop.classList.add('hidden');
     if (onDocKey) document.removeEventListener('keydown', onDocKey);
     if (onDocDown) document.removeEventListener('mousedown', onDocDown);
-    onDocKey = onDocDown = null;
+    if (onDocScroll) document.removeEventListener('scroll', onDocScroll, true);
+    onDocKey = onDocDown = onDocScroll = null;
 }
 
-export const isPickerOpen = () => !$('status-popover').classList.contains('hidden');
+export const isPickerOpen = () => {
+    const pop = $('status-popover');
+    return !!pop && !pop.classList.contains('hidden');
+};
 
 function optionHtml(s, { ruleTarget, effective, showSteps }) {
     const unreachable = s.steps === null;
@@ -51,21 +56,28 @@ export function openPicker(anchorEl, { title, statuses, ruleTarget = null, effec
         btn.addEventListener('mouseenter', () => {
             $('picker-path').textContent = btn.dataset.path || '';
         });
+        btn.addEventListener('mouseleave', () => {
+            $('picker-path').textContent = '';
+        });
     });
 
     const rect = anchorEl.getBoundingClientRect();
     pop.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 316))}px`;
-    pop.style.top = `${rect.bottom + 6}px`;
     pop.classList.remove('hidden');
+    const h = pop.offsetHeight;
+    const below = rect.bottom + 6;
+    pop.style.top = `${below + h > window.innerHeight - 8 ? Math.max(8, rect.top - 6 - h) : below}px`;
 
     onDocKey = (e) => {
         if (e.key === 'Escape') closePicker();
     };
     onDocDown = (e) => {
-        if (!pop.contains(e.target) && e.target !== anchorEl) closePicker();
+        if (!pop.contains(e.target) && !anchorEl.contains(e.target)) closePicker();
     };
     document.addEventListener('keydown', onDocKey);
+    onDocScroll = () => closePicker();
     document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('scroll', onDocScroll, true);
 }
 
 export function commonStatuses(lists) {

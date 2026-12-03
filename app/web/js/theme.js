@@ -2,6 +2,7 @@ import { api } from './api.js';
 
 const QUERY = '(prefers-color-scheme: dark)';
 let current = 'system';
+let mql = null;
 
 export const currentTheme = () => current;
 
@@ -18,7 +19,11 @@ export function applyTheme(choice) {
 
 export async function setTheme(choice) {
     applyTheme(choice);
-    await api.set_ui_prefs({ theme: choice });
+    try {
+        await api.set_ui_prefs({ theme: choice });
+    } catch (e) {
+        console.error('set_ui_prefs failed', e);
+    }
 }
 
 function onSystemChange() {
@@ -28,7 +33,8 @@ function onSystemChange() {
 export function init(choice) {
     applyTheme(choice || 'system');
     document.querySelectorAll('[data-theme-choice]').forEach((b) => (b.onclick = () => setTheme(b.dataset.themeChoice)));
-    const mql = window.matchMedia(QUERY);
-    mql.removeEventListener('change', onSystemChange);
-    mql.addEventListener('change', onSystemChange);
+    if (!mql) {
+        mql = window.matchMedia(QUERY);
+        mql.addEventListener('change', onSystemChange);
+    }
 }

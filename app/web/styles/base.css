@@ -257,6 +257,8 @@ textarea {
     position: fixed;
     z-index: 20;
     width: 300px;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
     background: var(--popover);
     border-radius: 16px;
     box-shadow:

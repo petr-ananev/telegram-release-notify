@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { closePicker, commonStatuses, openPicker } from '../js/status-picker.js';
+import { closePicker, commonStatuses, isPickerOpen, openPicker } from '../js/status-picker.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUSES = [
@@ -101,5 +101,46 @@ describe('commonStatuses', () => {
         ];
         expect(commonStatuses([a, b]).map((s) => s.status)).toEqual(['Review', 'Testing']);
         expect(commonStatuses([])).toEqual([]);
+    });
+});
+
+describe('picker robustness', () => {
+    it('places above the anchor near the viewport bottom', () => {
+        window.innerHeight = 720;
+        Object.defineProperty($('status-popover'), 'offsetHeight', { configurable: true, value: 200 });
+        const onPick = vi.fn();
+        const anchor = document.createElement('button');
+        document.body.appendChild(anchor);
+        anchor.getBoundingClientRect = () => ({ left: 10, right: 50, top: 690, bottom: 710, width: 40, height: 20 });
+        openPicker(anchor, { title: 'T', statuses: STATUSES, effective: 'Testing' }, onPick);
+        expect(parseFloat($('status-popover').style.top)).toBe(690 - 6 - 200);
+    });
+
+    it('clears the path on mouseleave', () => {
+        open();
+        opts()[1].dispatchEvent(new MouseEvent('mouseenter'));
+        expect($('picker-path').textContent).not.toBe('');
+        opts()[1].dispatchEvent(new MouseEvent('mouseleave'));
+        expect($('picker-path').textContent).toBe('');
+    });
+
+    it('closes on scroll', () => {
+        open();
+        document.dispatchEvent(new Event('scroll'));
+        expect($('status-popover').classList.contains('hidden')).toBe(true);
+    });
+
+    it('closes on outside mousedown but not on anchor child', () => {
+        open();
+        const anchor = document.body.lastElementChild;
+        const child = document.createElement('span');
+        anchor.appendChild(child);
+        child.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        expect($('status-popover').classList.contains('hidden')).toBe(false);
+    });
+
+    it('isPickerOpen is false without the popover element', () => {
+        $('status-popover').remove();
+        expect(isPickerOpen()).toBe(false);
     });
 });

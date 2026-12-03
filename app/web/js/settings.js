@@ -35,6 +35,7 @@ const LABELS = { off: 'не настроено', unknown: 'не проверен
 const checks = { telegram: null, jira: null, gitlab: null };
 let testers = [];
 let saved = null;
+const gen = { telegram: 0, jira: 0, gitlab: 0 };
 
 export function fillForm(s) {
     for (const [key, id] of Object.entries(FIELDS)) $(id).value = s[key] ?? '';
@@ -122,7 +123,13 @@ export function showSettingsBanner(text) {
 
 export async function save() {
     const form = collectForm();
-    const res = await api.save_settings(form);
+    let res;
+    try {
+        res = await api.save_settings(form);
+    } catch (e) {
+        showSettingsBanner('Не удалось сохранить: ' + e);
+        return { valid: false };
+    }
     saved = form;
     renderDirty();
     showSettingsBanner(res.valid ? null : 'Не хватает обязательных полей: Telegram (token, chat id) и JIRA (хост, логин, пароль).');
@@ -130,6 +137,14 @@ export async function save() {
 }
 
 export function cancel() {
+    if (!saved) return;
+    const cur = collectForm();
+    for (const svc of Object.keys(checks)) {
+        if (REQUIRED[svc].concat(svc === 'telegram' ? ['telegram_proxy'] : []).some((k) => cur[k] !== saved[k])) {
+            checks[svc] = null;
+            gen[svc]++;
+        }
+    }
     fillForm(saved);
     renderConnStates();
     renderDirty();
@@ -138,11 +153,12 @@ export function cancel() {
 export async function testService(svc) {
     const btn = $('btn-test-' + svc);
     btn.disabled = true;
+    const g = gen[svc];
     try {
         const res = await api['test_' + svc](collectForm());
-        checks[svc] = { ok: !!res.ok, error: res.error || '', at: timeNow() };
+        if (g === gen[svc]) checks[svc] = { ok: !!res.ok, error: res.error || '', at: timeNow() };
     } catch (e) {
-        checks[svc] = { ok: false, error: String(e), at: timeNow() };
+        if (g === gen[svc]) checks[svc] = { ok: false, error: String(e), at: timeNow() };
     } finally {
         btn.disabled = false;
         renderConnStates();
@@ -155,7 +171,10 @@ export function init(settings) {
     saved = collectForm();
     for (const [key, id] of Object.entries(FIELDS)) {
         $(id).oninput = () => {
-            if (SERVICE_OF[key]) checks[SERVICE_OF[key]] = null;
+            if (SERVICE_OF[key]) {
+                checks[SERVICE_OF[key]] = null;
+                gen[SERVICE_OF[key]]++;
+            }
             renderConnStates();
             renderDirty();
         };

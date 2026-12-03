@@ -99,3 +99,36 @@ describe('connection states', () => {
         expect($('s-bot-token').type).toBe('text');
     });
 });
+
+describe('robustness', () => {
+    it('cancel resets checks of edited services', async () => {
+        mockApi.test_jira.mockResolvedValue({ ok: true, error: '' });
+        settings.init(S());
+        type('s-jira-host', 'other');
+        await settings.testService('jira');
+        expect($('badge-jira').dataset.state).toBe('ok');
+        document.querySelector('[data-action="settings-cancel"]').click();
+        expect($('badge-jira').dataset.state).toBe('unknown');
+    });
+
+    it('save failure shows banner, keeps dirty', async () => {
+        mockApi.save_settings.mockRejectedValue(new Error('disk full'));
+        settings.init(S());
+        type('s-chat-id', '2');
+        const res = await settings.save();
+        expect(res).toEqual({ valid: false });
+        expect($('settings-banner').textContent).toContain('Не удалось сохранить');
+        expect(navDirty('connections')).toBe(true);
+    });
+
+    it('stale check result is dropped after an edit', async () => {
+        let resolve;
+        mockApi.test_jira.mockReturnValue(new Promise((r) => (resolve = r)));
+        settings.init(S());
+        const p = settings.testService('jira');
+        type('s-jira-host', 'other');
+        resolve({ ok: true, error: '' });
+        await p;
+        expect($('badge-jira').dataset.state).toBe('unknown');
+    });
+});

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyTheme, currentTheme, init, setTheme } from '../js/theme.js';
 
 const themeAttr = () => document.documentElement.dataset.theme;
@@ -45,5 +45,22 @@ describe('theme', () => {
         document.querySelector('.theme-card[data-theme-choice="dark"]').click();
         expect(themeAttr()).toBe('dark');
         expect(mockApi.set_ui_prefs).toHaveBeenCalledWith({ theme: 'dark' });
+    });
+});
+
+describe('theme robustness', () => {
+    it('setTheme survives persist failure and still applies', async () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockApi.set_ui_prefs.mockRejectedValue(new Error('x'));
+        await expect(setTheme('dark')).resolves.toBeUndefined();
+        expect(themeAttr()).toBe('dark');
+        expect(spy).toHaveBeenCalled();
+        spy.mockRestore();
+    });
+
+    it('mini toggle marks system', () => {
+        applyTheme('system');
+        const on = [...document.querySelectorAll('.theme-mini [data-theme-choice].on')].map((b) => b.dataset.themeChoice);
+        expect(on).toEqual(['system']);
     });
 });
