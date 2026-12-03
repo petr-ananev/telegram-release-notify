@@ -58,21 +58,7 @@ def find_path_to_target(workflow_matrix: dict, issue_type: str,
     if current_status == target_status:
         return [current_status]
 
-    issue_workflow = workflow_matrix[issue_type]
-    queue = deque([(current_status, [current_status])])
-    visited = {current_status}
-
-    while queue:
-        status, path = queue.popleft()
-        if status not in issue_workflow:
-            continue
-        for next_status in issue_workflow[status]:
-            if next_status == target_status:
-                return path + [next_status]
-            if next_status not in visited:
-                visited.add(next_status)
-                queue.append((next_status, path + [next_status]))
-    return []
+    return _bfs_paths(workflow_matrix[issue_type], current_status).get(target_status, [])
 
 
 def _all_statuses(workflow: dict) -> set[str]:

@@ -1,9 +1,21 @@
 from unittest.mock import MagicMock
 
 from core.jira_client import (
-    QA_STATUSES, AssignResult, TransitionResult, assign_qa, transition_to, change_assignee, default_rules, find_path_to_target,
-    load_workflow_matrix, pick_assignee, resolve_target, should_assign,
-    skip_reason, statuses_for, target_status_for,
+    QA_STATUSES,
+    AssignResult,
+    TransitionResult,
+    assign_qa,
+    change_assignee,
+    default_rules,
+    find_path_to_target,
+    load_workflow_matrix,
+    pick_assignee,
+    resolve_target,
+    should_assign,
+    skip_reason,
+    statuses_for,
+    target_status_for,
+    transition_to,
 )
 
 MATRIX = {
@@ -181,6 +193,7 @@ def test_transition_to_walks_path_and_counts_steps():
     res = transition_to(jira, _task_issue(), WF, "Testing", log=lambda _: None)
     assert res == TransitionResult(True, 2, "")
     assert jira.transition_issue.call_count == 2
+    assert [c.args[1] for c in jira.transition_issue.call_args_list] == ["0", "1"]
 
 
 def test_transition_to_no_path():
@@ -223,3 +236,33 @@ def test_assign_qa_empty_lead():
     issue = _issue_with_reporter("someone")
     res = assign_qa(issue, ["t1"], "", log=lambda _: None)
     assert res.ok is False and "QA-лид" in res.error
+
+
+def test_transition_to_exception_reports_partial_steps():
+    jira = _jira(["To Review", "To Test", "Close"])
+    jira.transition_issue.side_effect = [None, RuntimeError("boom")]
+    res = transition_to(jira, _task_issue(), WF, "Testing", log=lambda _: None)
+    assert res.ok is False and res.steps == 1
+    assert "boom" in res.error
+
+
+def test_transition_to_already_at_target():
+    jira = _jira([])
+    res = transition_to(jira, _task_issue(status="Testing"), WF, "Testing",
+                        log=lambda _: None)
+    assert res == TransitionResult(True, 0, "")
+    jira.transition_issue.assert_not_called()
+
+
+def test_assign_qa_non_tester_reporter_gets_lead():
+    issue = _issue_with_reporter("dev1")
+    res = assign_qa(issue, ["tester1"], "lead", log=lambda _: None)
+    assert res == AssignResult(True, "lead", "")
+    issue.update.assert_called_once_with(assignee={"name": "lead"})
+
+
+def test_assign_qa_update_raises():
+    issue = _issue_with_reporter("tester1")
+    issue.update.side_effect = RuntimeError("denied")
+    res = assign_qa(issue, ["tester1"], "lead", log=lambda _: None)
+    assert res.ok is False and "denied" in res.error
