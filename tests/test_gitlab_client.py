@@ -27,6 +27,37 @@ def test_previous_tag_ignores_non_matching_tags():
     assert previous_tag(tags, "26.1.0-rc2") == "26.1.0-rc1"
 
 
+def test_previous_tag_with_letter_patch_component():
+    tags = ["26.3.X-rc1", "26.3.X-rc2"]
+    assert previous_tag(tags, "26.3.X-rc2") == "26.3.X-rc1"
+
+
+def test_previous_tag_letter_component_sorts_after_digits():
+    tags = ["26.3.0-rc1", "26.3.9-rc1", "26.3.X-rc1"]
+    assert previous_tag(tags, "26.3.X-rc1") == "26.3.9-rc1"
+
+
+def test_previous_tag_letter_components_compare_lexicographically():
+    tags = ["26.3.X-rc1", "26.3.Y-rc1"]
+    assert previous_tag(tags, "26.3.Y-rc1") == "26.3.X-rc1"
+
+
+def test_previous_tag_letter_in_any_component():
+    tags = ["26.3.0-rc1", "26.X.0-rc1", "X.0.0-rc1"]
+    assert previous_tag(tags, "X.0.0-rc1") == "26.X.0-rc1"
+    assert previous_tag(tags, "26.X.0-rc1") == "26.3.0-rc1"
+
+
+def test_previous_tag_letter_in_rc_component():
+    tags = ["26.3.0-rc9", "26.3.0-rcA"]
+    assert previous_tag(tags, "26.3.0-rcA") == "26.3.0-rc9"
+
+
+def test_previous_tag_accepts_v_prefix():
+    tags = ["v26.3.0-rc1", "v26.3.0-rc2"]
+    assert previous_tag(tags, "v26.3.0-rc2") == "v26.3.0-rc1"
+
+
 def test_previous_tag_raises_when_target_is_earliest():
     tags = ["26.1.0-rc1", "26.1.0-rc2"]
     with pytest.raises(ValueError):

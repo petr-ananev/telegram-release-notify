@@ -222,6 +222,24 @@ describe('loadGitlabTags', () => {
         expect(dl.children[0].value).toBe('2.0.0-rc1');
     });
 
+    it('sorts letter components after numeric ones (26.3.0 < 26.3.9 < 26.3.X)', async () => {
+        mockApi.get_gitlab_tags.mockResolvedValue({
+            tags: ['26.3.9-rc1', '26.3.X-rc1', '26.3.0-rc1', '26.4.0-rc1'],
+        });
+        await loadGitlabTags();
+        const values = [...document.getElementById('gitlab-tags').children].map((o) => o.value);
+        expect(values).toEqual(['26.4.0-rc1', '26.3.X-rc1', '26.3.9-rc1', '26.3.0-rc1']);
+    });
+
+    it('keeps unparsable tags at the end of the list', async () => {
+        mockApi.get_gitlab_tags.mockResolvedValue({
+            tags: ['latest', '26.3.0-rc1'],
+        });
+        await loadGitlabTags();
+        const values = [...document.getElementById('gitlab-tags').children].map((o) => o.value);
+        expect(values).toEqual(['26.3.0-rc1', 'latest']);
+    });
+
     it('shows gitlab_config error via showSettings', async () => {
         mockApi.get_gitlab_tags.mockResolvedValue({ error: 'gitlab_config' });
         await loadGitlabTags();
@@ -485,12 +503,20 @@ describe('onFind — gitlab mode validation', () => {
         expect(mockApi.fetch_from_gitlab).not.toHaveBeenCalled();
     });
 
-    it('shows banner when tag does not match X.Y.Z-rcN format', async () => {
+    it('passes tag with a letter component through to the backend', async () => {
+        mockApi.fetch_from_gitlab.mockResolvedValue({ tickets: [], errors: {} });
+        document.getElementById('gitlab-env').value = 'prod';
+        document.getElementById('gitlab-tag').value = '26.3.X-rc1';
+        await onFind();
+        expect(mockApi.fetch_from_gitlab).toHaveBeenCalledWith('26.3.X-rc1');
+    });
+
+    it('does not validate tag format on the client — backend decides', async () => {
+        mockApi.fetch_from_gitlab.mockResolvedValue({ tickets: [], errors: {} });
         document.getElementById('gitlab-env').value = 'prod';
         document.getElementById('gitlab-tag').value = 'invalid-tag';
         await onFind();
-        expect(document.getElementById('input-banner').classList.contains('hidden')).toBe(false);
-        expect(mockApi.fetch_from_gitlab).not.toHaveBeenCalled();
+        expect(mockApi.fetch_from_gitlab).toHaveBeenCalledWith('invalid-tag');
     });
 
     it('calls fetch_from_gitlab with valid tag', async () => {

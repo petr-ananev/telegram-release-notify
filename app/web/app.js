@@ -41,7 +41,28 @@ export function updateInputMode() {
     if (gitlabMode && !$('gitlab-tags').children.length) loadGitlabTags();
 }
 
-const TAG_RE = /^(\d+\.\d+\.\d+)-rc(\d+)$/;
+// Компоненты версии могут быть буквенными (26.3.X-rc1). По правилу semver
+// числовой компонент младше буквенного, буквенные сравниваются лексикографически.
+const TAG_RE = /^v?([0-9A-Za-z]+)\.([0-9A-Za-z]+)\.([0-9A-Za-z]+)-rc([0-9A-Za-z]+)$/;
+
+export function versionKey(tag) {
+    const m = tag.match(TAG_RE);
+    return m ? m.slice(1, 5).map((p) => (/^\d+$/.test(p) ? [0, Number(p), ''] : [1, 0, p])) : null;
+}
+
+export function compareTags(a, b) {
+    const ka = versionKey(a),
+        kb = versionKey(b);
+    if (!ka && !kb) return 0;
+    if (!ka) return 1;
+    if (!kb) return -1;
+    for (let i = 0; i < ka.length; i++) {
+        if (ka[i][0] !== kb[i][0]) return ka[i][0] - kb[i][0];
+        if (ka[i][1] !== kb[i][1]) return ka[i][1] - kb[i][1];
+        if (ka[i][2] !== kb[i][2]) return ka[i][2] < kb[i][2] ? -1 : 1;
+    }
+    return 0;
+}
 
 export async function loadGitlabTags() {
     const dl = $('gitlab-tags'),
@@ -57,18 +78,7 @@ export async function loadGitlabTags() {
             hint.textContent = `Ошибка загрузки тегов: ${res.detail || res.error}`;
             return;
         }
-        const tags = (res.tags || []).slice().sort((a, b) => {
-            const pa = a.match(TAG_RE),
-                pb = b.match(TAG_RE);
-            if (!pa && !pb) return 0;
-            if (!pa) return 1;
-            if (!pb) return -1;
-            return pb[1]
-                .split('.')
-                .concat(pb[2])
-                .map(Number)
-                .reduce((d, n, i) => d || n - Number(pa[1].split('.').concat(pa[2])[i]), 0);
-        });
+        const tags = (res.tags || []).slice().sort((a, b) => compareTags(b, a));
         dl.innerHTML = tags.map((t) => `<option value="${esc(t)}"></option>`).join('');
         hint.textContent = `${tags.length} тегов — начни вводить для поиска; релиз и RC берутся из тега`;
     } catch (e) {
@@ -87,13 +97,9 @@ export async function onFind() {
             showBanner('input-banner', 'Заполни окружение и выбери тег.');
             return;
         }
-        const m = tag.match(TAG_RE);
-        if (!m) {
-            showBanner('input-banner', 'Тег должен быть формата X.Y.Z-rcN, напр. 26.1.0-rc7.');
-            return;
-        }
-        state.release = m[1];
-        state.rc = m[2];
+        const m = tag.match(/^v?(.*?)-rc(.+)$/);
+        state.release = m ? m[1] : tag;
+        state.rc = m ? m[2] : '';
     } else {
         state.env = $('env').value.trim();
         state.release = $('release').value.trim();

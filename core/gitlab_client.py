@@ -4,15 +4,25 @@ import requests
 
 from .config import Config
 
-_TAG_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)-rc(\d+)$")
+_TAG_RE = re.compile(
+    r"^v?([0-9A-Za-z]+)\.([0-9A-Za-z]+)\.([0-9A-Za-z]+)-rc([0-9A-Za-z]+)$")
+
+_Component = tuple[int, int, str]
 
 
-def _version_key(tag: str) -> tuple[int, int, int, int] | None:
+def _component_key(part: str) -> _Component:
+    """Компонент версии. По правилу semver числовой младше буквенного,
+    буквенные сравниваются лексикографически: 0 < 9 < X < hotfix."""
+    if part.isdigit():
+        return (0, int(part), "")
+    return (1, 0, part)
+
+
+def _version_key(tag: str) -> tuple[_Component, ...] | None:
     m = _TAG_RE.match(tag)
     if not m:
         return None
-    a, b, c, d = m.groups()
-    return (int(a), int(b), int(c), int(d))
+    return tuple(_component_key(p) for p in m.groups())
 
 
 def _headers(cfg: Config) -> dict:
