@@ -1,5 +1,6 @@
 import json
 from collections import deque
+from dataclasses import dataclass
 from typing import Callable
 
 from jira import JIRA, Issue, JIRAError
@@ -118,40 +119,52 @@ def skip_reason(workflow_matrix: dict, issue_type: str, current: str,
     return None
 
 
-def change_issue_status(jira: JIRA, issue: Issue, workflow_matrix: dict,
-                        target_status: str, log: Log = print) -> bool:
+@dataclass
+class TransitionResult:
+    ok: bool
+    steps: int = 0
+    error: str = ""
+
+
+def transition_to(jira: JIRA, issue: Issue, workflow_matrix: dict,
+                  target_status: str, log: Log = print) -> TransitionResult:
+    key = issue.key
+    steps = 0
     try:
         issue_type = issue.fields.issuetype.name
         current_status = issue.fields.status.name
 
         if issue_type not in workflow_matrix:
-            log(f"  Warning: {issue.key} - issue type '{issue_type}' not in workflow matrix")
-            return False
+            log(f"  Warning: {key} - issue type '{issue_type}' not in workflow matrix")
+            return TransitionResult(False, 0, f"тип «{issue_type}» не описан в workflow_matrix.json")
 
         path = find_path_to_target(workflow_matrix, issue_type,
                                    current_status, target_status)
         if not path:
-            log(f"  Warning: {issue.key} - no path from '{current_status}' to '{target_status}'")
-            return False
+            log(f"  Warning: {key} - no path from '{current_status}' to '{target_status}'")
+            return TransitionResult(False, 0, f"нет пути из «{current_status}» в «{target_status}»")
 
-        for i in range(len(path) - 1):
-            from_status, to_status = path[i], path[i + 1]
+        for from_status, to_status in zip(path, path[1:]):
             transition_name = workflow_matrix[issue_type][from_status][to_status]
-            transition_id = None
-            for t in jira.transitions(issue):
-                if t["name"] == transition_name:
-                    transition_id = t["id"]
-                    break
+            transition_id = next((t["id"] for t in jira.transitions(issue)
+                                  if t["name"] == transition_name), None)
             if not transition_id:
-                log(f"  Warning: {issue.key} - transition '{transition_name}' not available from {from_status}")
-                return False
+                log(f"  Warning: {key} - transition '{transition_name}' not available from {from_status}")
+                return TransitionResult(
+                    False, steps, f"переход «{transition_name}» недоступен из «{from_status}»")
             jira.transition_issue(issue, transition_id)
-            log(f"  {issue.key}: {from_status} -> {to_status}")
-            issue = jira.issue(issue.key)
-        return True
+            log(f"  {key}: {from_status} -> {to_status}")
+            steps += 1
+            issue = jira.issue(key)
+        return TransitionResult(True, steps, "")
     except Exception as e:
-        log(f"  Warning: {issue.key} - error changing status: {e}")
-        return False
+        log(f"  Warning: {key} - error changing status: {e}")
+        return TransitionResult(False, steps, str(e)[:200])
+
+
+def change_issue_status(jira: JIRA, issue: Issue, workflow_matrix: dict,
+                        target_status: str, log: Log = print) -> bool:
+    return transition_to(jira, issue, workflow_matrix, target_status, log).ok
 
 
 def pick_assignee(issue: Issue, qa_testers: list[str], qa_lead: str) -> str | None:
@@ -161,24 +174,37 @@ def pick_assignee(issue: Issue, qa_testers: list[str], qa_lead: str) -> str | No
     return reporter if reporter in qa_testers else qa_lead
 
 
-def change_assignee(issue: Issue, qa_testers: list[str], qa_lead: str,
-                    log: Log = print) -> bool:
+@dataclass
+class AssignResult:
+    ok: bool
+    assignee: str | None = None
+    error: str = ""
+
+
+def assign_qa(issue: Issue, qa_testers: list[str], qa_lead: str,
+              log: Log = print) -> AssignResult:
+    """Назначает QA. Решение «назначать ли вообще» — на вызывающем."""
     try:
-        if issue.fields.issuetype.name == "Sub-task":
-            return True
         if not issue.fields.reporter:
             log(f"  Warning: {issue.key} - no reporter found")
-            return False
+            return AssignResult(False, None, "у тикета нет репортера")
         assignee = pick_assignee(issue, qa_testers, qa_lead)
         if not assignee:
             log(f"  Warning: {issue.key} - QA lead not configured")
-            return False
+            return AssignResult(False, None, "не задан QA-лид")
         issue.update(assignee={"name": assignee})
         log(f"  {issue.key} assigned to {assignee}")
-        return True
+        return AssignResult(True, assignee, "")
     except Exception as e:
         log(f"  Warning: {issue.key} - error changing assignee: {e}")
-        return False
+        return AssignResult(False, None, str(e)[:200])
+
+
+def change_assignee(issue: Issue, qa_testers: list[str], qa_lead: str,
+                    log: Log = print) -> bool:
+    if issue.fields.issuetype.name == "Sub-task":
+        return True
+    return assign_qa(issue, qa_testers, qa_lead, log).ok
 
 
 def resolve_target(issue: Issue) -> tuple[str, str]:

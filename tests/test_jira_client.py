@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock
 
 from core.jira_client import (
-    QA_STATUSES, change_assignee, default_rules, find_path_to_target,
+    QA_STATUSES, AssignResult, TransitionResult, assign_qa, transition_to, change_assignee, default_rules, find_path_to_target,
     load_workflow_matrix, pick_assignee, resolve_target, should_assign,
     skip_reason, statuses_for, target_status_for,
 )
@@ -159,3 +159,67 @@ def test_skip_reason_branches():
     assert skip_reason(WF, "Task", "Code Review", "Testing") == "unknown_status"
     assert skip_reason(WF, "Task", "Blocked", "Testing") == "no_path"
     assert skip_reason(WF, "Task", "In Progress", "Testing") is None
+
+
+def _task_issue(status="In Progress", type_name="Task"):
+    issue = MagicMock()
+    issue.key = "T-1"
+    issue.fields.issuetype.name = type_name
+    issue.fields.status.name = status
+    return issue
+
+
+def _jira(transition_names):
+    jira = MagicMock()
+    jira.transitions.return_value = [{"id": str(i), "name": n}
+                                     for i, n in enumerate(transition_names)]
+    return jira
+
+
+def test_transition_to_walks_path_and_counts_steps():
+    jira = _jira(["To Review", "To Test", "Close"])
+    res = transition_to(jira, _task_issue(), WF, "Testing", log=lambda _: None)
+    assert res == TransitionResult(True, 2, "")
+    assert jira.transition_issue.call_count == 2
+
+
+def test_transition_to_no_path():
+    jira = _jira([])
+    res = transition_to(jira, _task_issue(), WF, "Open", log=lambda _: None)
+    assert res.ok is False and res.steps == 0
+    assert "нет пути" in res.error
+    jira.transition_issue.assert_not_called()
+
+
+def test_transition_to_unavailable_transition():
+    jira = _jira([])
+    res = transition_to(jira, _task_issue(), WF, "Testing", log=lambda _: None)
+    assert res.ok is False
+    assert "To Review" in res.error
+
+
+def test_transition_to_unknown_type():
+    res = transition_to(_jira([]), _task_issue(type_name="Epic"), WF, "Testing",
+                        log=lambda _: None)
+    assert res.ok is False and "Epic" in res.error
+
+
+def test_assign_qa_assigns_reporter_tester():
+    issue = _issue_with_reporter("tester1")
+    res = assign_qa(issue, ["tester1"], "lead", log=lambda _: None)
+    assert res == AssignResult(True, "tester1", "")
+    issue.update.assert_called_once_with(assignee={"name": "tester1"})
+
+
+def test_assign_qa_no_reporter():
+    issue = MagicMock()
+    issue.fields.reporter = None
+    res = assign_qa(issue, ["tester1"], "lead", log=lambda _: None)
+    assert res.ok is False and res.assignee is None
+    issue.update.assert_not_called()
+
+
+def test_assign_qa_empty_lead():
+    issue = _issue_with_reporter("someone")
+    res = assign_qa(issue, ["t1"], "", log=lambda _: None)
+    assert res.ok is False and "QA-лид" in res.error
