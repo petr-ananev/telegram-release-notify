@@ -74,6 +74,50 @@ def find_path_to_target(workflow_matrix: dict, issue_type: str,
     return []
 
 
+def _all_statuses(workflow: dict) -> set[str]:
+    return set(workflow) | {s for nxt in workflow.values() for s in nxt}
+
+
+def _bfs_paths(workflow: dict, start: str) -> dict[str, list[str]]:
+    paths = {start: [start]}
+    queue = deque([start])
+    while queue:
+        status = queue.popleft()
+        for nxt in workflow.get(status, {}):
+            if nxt not in paths:
+                paths[nxt] = paths[status] + [nxt]
+                queue.append(nxt)
+    return paths
+
+
+def statuses_for(workflow_matrix: dict, issue_type: str, current: str) -> list[dict]:
+    """Все статусы типа, кроме текущего: достижимые (по числу шагов), затем недостижимые."""
+    if issue_type not in workflow_matrix:
+        return []
+    workflow = workflow_matrix[issue_type]
+    statuses = _all_statuses(workflow) - {current}
+    paths = _bfs_paths(workflow, current)
+    reachable = sorted((s for s in statuses if s in paths),
+                       key=lambda s: (len(paths[s]) - 1, s))
+    unreachable = sorted(s for s in statuses if s not in paths)
+    return ([{"status": s, "steps": len(paths[s]) - 1, "path": paths[s]} for s in reachable]
+            + [{"status": s, "steps": None, "path": None} for s in unreachable])
+
+
+def skip_reason(workflow_matrix: dict, issue_type: str, current: str,
+                target: str) -> str | None:
+    """Почему тикет по умолчанию не переводится; None — переводится."""
+    if issue_type not in workflow_matrix:
+        return "unknown_type"
+    if current == target:
+        return "already"
+    if current not in _all_statuses(workflow_matrix[issue_type]):
+        return "unknown_status"
+    if not find_path_to_target(workflow_matrix, issue_type, current, target):
+        return "no_path"
+    return None
+
+
 def change_issue_status(jira: JIRA, issue: Issue, workflow_matrix: dict,
                         target_status: str, log: Log = print) -> bool:
     try:

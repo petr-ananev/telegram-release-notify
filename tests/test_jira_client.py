@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 from core.jira_client import (
     QA_STATUSES, change_assignee, default_rules, find_path_to_target,
     load_workflow_matrix, pick_assignee, resolve_target, should_assign,
-    target_status_for,
+    skip_reason, statuses_for, target_status_for,
 )
 
 MATRIX = {
@@ -116,3 +116,46 @@ def test_should_assign():
     assert should_assign("Task", "Review") is False
     assert should_assign("Sub-task", "Testing") is False
     assert QA_STATUSES == ("Testing", "DEV Ready For Testing")
+
+
+WF = {
+    "Task": {
+        "Open": {"In Progress": "Start"},
+        "In Progress": {"Review": "To Review", "Blocked": "Block"},
+        "Review": {"Testing": "To Test", "In Progress": "Back"},
+        "Testing": {"Closed": "Close"},
+        "Blocked": {},
+        "Closed": {},
+    }
+}
+
+
+def test_statuses_for_orders_reachable_then_unreachable():
+    result = statuses_for(WF, "Task", "In Progress")
+    assert [s["status"] for s in result] == ["Blocked", "Review", "Testing", "Closed", "Open"]
+    assert result[1] == {"status": "Review", "steps": 1, "path": ["In Progress", "Review"]}
+    assert result[2]["path"] == ["In Progress", "Review", "Testing"]
+    assert result[3]["steps"] == 3
+    assert result[4] == {"status": "Open", "steps": None, "path": None}
+
+
+def test_statuses_for_excludes_current():
+    assert "In Progress" not in [s["status"] for s in statuses_for(WF, "Task", "In Progress")]
+
+
+def test_statuses_for_unknown_type():
+    assert statuses_for(WF, "Epic", "Open") == []
+
+
+def test_statuses_for_unknown_current_marks_all_unreachable():
+    result = statuses_for(WF, "Task", "Code Review")
+    assert all(s["steps"] is None for s in result)
+    assert len(result) == 6
+
+
+def test_skip_reason_branches():
+    assert skip_reason(WF, "Epic", "Open", "Testing") == "unknown_type"
+    assert skip_reason(WF, "Task", "Testing", "Testing") == "already"
+    assert skip_reason(WF, "Task", "Code Review", "Testing") == "unknown_status"
+    assert skip_reason(WF, "Task", "Blocked", "Testing") == "no_path"
+    assert skip_reason(WF, "Task", "In Progress", "Testing") is None
