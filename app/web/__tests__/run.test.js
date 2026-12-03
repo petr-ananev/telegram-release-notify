@@ -184,6 +184,103 @@ describe('rows', () => {
     });
 });
 
-// OVERRIDE-TESTS
+describe('manual override', () => {
+    it('pill opens the picker; a manual pick marks the row', async () => {
+        await load();
+        pill('DEV-1').click();
+        expect($('status-popover').classList.contains('hidden')).toBe(false);
+        pick('Review');
+        expect(pill('DEV-1').textContent).toBe('Review');
+        expect(pill('DEV-1').classList.contains('ovr')).toBe(true);
+        expect(why('DEV-1')).toContain('вручную');
+        expect(row('DEV-1').querySelector('.av.none')).not.toBeNull();
+    });
+
+    it('«сбросить» returns to the rule target', async () => {
+        await load();
+        pill('DEV-1').click();
+        pick('Review');
+        row('DEV-1').querySelector('[data-act="reset"]').click();
+        expect(pill('DEV-1').textContent).toBe('Testing');
+        expect(why('DEV-1')).toBe('по умолчанию');
+    });
+
+    it('picking the rule target is not a manual override', async () => {
+        await load();
+        pill('DEV-1').click();
+        pick('Testing');
+        expect(pill('DEV-1').classList.contains('ovr')).toBe(false);
+    });
+
+    it('«Не менять» from the picker sets null', async () => {
+        await load();
+        pill('DEV-1').click();
+        pick('');
+        expect(pill('DEV-1').textContent).toBe('не менять');
+        expect(why('DEV-1')).toContain('вручную');
+    });
+});
+
+describe('bulk selection', () => {
+    const three = () => [T(), T({ key: 'DEV-2' }), T({ key: 'DEV-3' })];
+    const sum = (key) => row(key).querySelector('.sum');
+
+    it('ctrl-click selects rows and shows the bulk bar', async () => {
+        await load(three());
+        click(sum('DEV-1'), { ctrlKey: true });
+        click(sum('DEV-2'), { ctrlKey: true });
+        expect($('bulk-bar').classList.contains('hidden')).toBe(false);
+        expect($('bulk-count').textContent).toBe('Выделено 2');
+        expect(row('DEV-1').classList.contains('bsel')).toBe(true);
+    });
+
+    it('shift-click selects a range from the anchor', async () => {
+        await load(three());
+        click(sum('DEV-1'));
+        click(sum('DEV-3'), { shiftKey: true });
+        expect([...state.selection]).toEqual(['DEV-1', 'DEV-2', 'DEV-3']);
+    });
+
+    it('plain click clears the selection', async () => {
+        await load(three());
+        click(sum('DEV-1'), { ctrlKey: true });
+        click(sum('DEV-2'), { ctrlKey: true });
+        click(sum('DEV-3'));
+        expect(state.selection.size).toBe(0);
+        expect($('bulk-bar').classList.contains('hidden')).toBe(true);
+    });
+
+    it('bulk «Не менять» and «Сбросить к правилам»', async () => {
+        await load(three());
+        click(sum('DEV-1'), { ctrlKey: true });
+        click(sum('DEV-2'), { ctrlKey: true });
+        $('bulk-skip').click();
+        expect(pill('DEV-1').textContent).toBe('не менять');
+        expect(pill('DEV-2').textContent).toBe('не менять');
+        expect(pill('DEV-3').textContent).toBe('Testing');
+        $('bulk-reset').click();
+        expect(pill('DEV-1').textContent).toBe('Testing');
+    });
+
+    it('bulk «Перевести в…» offers only common reachable statuses', async () => {
+        await load(three());
+        click(sum('DEV-1'), { ctrlKey: true });
+        click(sum('DEV-2'), { ctrlKey: true });
+        $('bulk-move').click();
+        const options = [...document.querySelectorAll('#status-popover .opt[data-status]')].map((o) => o.dataset.status);
+        expect(options).toEqual(['Review', 'Testing', '']);
+        pick('Review');
+        expect(pill('DEV-1').textContent).toBe('Review');
+        expect(pill('DEV-2').textContent).toBe('Review');
+    });
+
+    it('Escape clears the selection', async () => {
+        await load(three());
+        click(sum('DEV-1'), { ctrlKey: true });
+        click(sum('DEV-2'), { ctrlKey: true });
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect($('bulk-bar').classList.contains('hidden')).toBe(true);
+    });
+});
 
 // EXECUTE-TESTS
