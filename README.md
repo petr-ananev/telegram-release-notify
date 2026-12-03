@@ -1,6 +1,6 @@
 # release-notify
 
-Инструмент для отправки уведомлений о релизе в Telegram-чат. Автоматически извлекает Jira-тикеты из коммитов, получает их информацию через JIRA API, меняет статусы и исполнителей, затем отправляет сообщение со ссылками. Доступен как desktop-приложение (мастер из 3 шагов) и как CLI-скрипт.
+Инструмент для отправки уведомлений о релизе в Telegram-чат. Автоматически извлекает Jira-тикеты из коммитов, получает их информацию через JIRA API, меняет статусы и исполнителей, затем отправляет сообщение со ссылками. Доступен как desktop-приложение (приложение с боковым меню: запуск, правила, подключения, команда QA, оформление) и как CLI-скрипт.
 
 ## Как это работает
 
@@ -15,6 +15,8 @@
    - Иначе → назначается на QA lead
 5. Сообщение формируется и отправляется в Telegram-чат
 
+Перед запуском в приложении видно, куда уйдёт каждый тикет и по какому правилу. Целевой статус можно поменять на один прогон: кликом по статусу или сразу для нескольких выделенных тикетов (Ctrl/Shift+клик). «Не менять статус» оставляет тикет только в сообщении. Тикеты, которые уже в целевом статусе или до которых нет пути, по умолчанию попадают в сообщение без изменений. Исполнитель меняется только при переводе в `Testing` / `DEV Ready For Testing`.
+
 ## Требования
 
 - Python 3.10+
@@ -28,7 +30,7 @@
 - **Windows**: `ReleaseNotify-windows.exe`
 - **macOS**: `ReleaseNotify-macos-arm64.zip` (Apple Silicon) или `ReleaseNotify-macos-intel.zip` (Intel) — распакуй и запусти `ReleaseNotify.app`
 
-При первом запуске заполни настройки (⚙): Telegram, JIRA, команда QA.
+При первом запуске приложение откроет «Подключения» — заполни Telegram и JIRA, затем «Команду QA». Тема (светлая / тёмная / как в системе) — в «Оформлении» или переключателем внизу меню.
 Настройки хранятся в `%APPDATA%\release-notify\settings.json` (Windows) или `~/.config/release-notify/settings.json` (macOS).
 
 ### macOS: первый запуск
@@ -117,6 +119,7 @@ git tag v1.1.0 && git push origin v1.1.0
 pip install -r requirements-dev.txt
 python -m app.main    # UI из исходников
 python -m pytest      # тесты
+npx vitest run   # тесты фронтенда (после npm ci)
 ```
 
 ## Пример сообщения в Telegram
@@ -140,12 +143,13 @@ DEV-67890 - Update user profile page layout
 │   ├── gitlab_client.py      # GitLab API: теги, previous_tag (semver), compare
 │   ├── jira_client.py        # JIRA API, BFS по workflow_matrix, статусы, исполнители
 │   ├── telegram.py           # сборка и отправка сообщения в Telegram
+│   ├── ui_theme.py            # тема ОС для фона окна
 │   ├── resources.py          # пути к ресурсам (исходники / PyInstaller)
 │   └── workflow_matrix.json  # матрица переходов между статусами
 ├── app/
 │   ├── main.py                # запуск pywebview-окна
 │   ├── api.py                 # js_api мост между UI и core/
-│   └── web/                   # HTML/CSS/JS мастера (3 шага + настройки)
+│   └── web/                   # UI: index.html, js/ (ES-модули), styles/ (темы)
 ├── tests/                     # pytest
 ├── build.spec                  # PyInstaller-сборка (.exe на Windows, .app на macOS)
 ├── requirements.txt             # рантайм-зависимости (CLI + UI)
