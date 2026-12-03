@@ -3,13 +3,17 @@ import requests
 from .config import Config
 
 
+def _esc(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def build_message(jira_host: str, environment: str, release: str, rc: str,
                   items: list[tuple[str, str]]) -> str:
     """items: [(ticket_key, summary), ...]"""
-    lines = [f"\U0001f4cb На {environment} {release}-rc{rc}:"]
+    lines = [f"\U0001f4cb На {_esc(environment)} {_esc(release)}-rc{_esc(rc)}:"]
     for key, summary in items:
         url = f"https://{jira_host}/browse/{key}"
-        safe = summary.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        safe = _esc(summary)
         lines.append(f'<a href="{url}">{key} - {safe}</a>')
     return "\n\n".join(lines)
 

@@ -18,8 +18,9 @@ const MESSAGES = {
 };
 
 let navigate = () => {};
+let fetching = false;
 
-const inputsLocked = () => state.phase === 'running' || state.phase === 'done';
+const inputsLocked = () => fetching || state.phase === 'running' || state.phase === 'done';
 const rowsLocked = () => inputsLocked() || state.phase === 'stale';
 const findTicket = (key) => state.tickets.find((t) => t.key === key);
 
@@ -135,6 +136,8 @@ export async function onFind() {
     }
     showBanner(null);
     const btn = $('btn-main');
+    fetching = true;
+    renderControls();
     btn.disabled = true;
     btn.textContent = 'Загружаю тикеты…';
     let res;
@@ -142,6 +145,8 @@ export async function onFind() {
         res = state.mode === 'gitlab' ? await api.fetch_from_gitlab(input.tag) : await api.parse_and_fetch(input.text);
     } catch (e) {
         res = { error: 'exception', detail: String(e) };
+    } finally {
+        fetching = false;
     }
     if (res.error) {
         showFetchError(res);
@@ -177,11 +182,13 @@ export function renderHeader() {
     if (done) {
         const ran = state.tickets.filter((t) => t.result);
         const ok = ran.filter((t) => t.result.ok).length;
-        meta = `${esc(state.env)} · выполнено в ${esc(state.finishedAt)}<br><b>${ok}</b> из <b>${ran.length}</b> без ошибок`;
+        const tail = ran.length ? `<b>${ok}</b> из <b>${ran.length}</b> без ошибок` : 'выполнение прервано';
+        meta = `${esc(state.env)} · выполнено в ${esc(state.finishedAt)}<br>${tail}`;
     } else if (state.tickets.length || Object.keys(state.errors).length) {
         const n = state.tickets.length + Object.keys(state.errors).length;
         const after = state.fromTag ? `после <b>${esc(state.fromTag)}</b><br>` : '';
-        meta = `${after}<b>${state.commitCount}</b> коммитов · <b>${n}</b> тикетов`;
+        const commits = plural(state.commitCount, ['коммит', 'коммита', 'коммитов']);
+        meta = `${after}<b>${state.commitCount}</b> ${commits} · <b>${n}</b> ${plural(n, ['тикет', 'тикета', 'тикетов'])}`;
     }
     $('run-meta').innerHTML = meta;
 }
@@ -232,7 +239,7 @@ export function whyHtml(t) {
         return `${r.steps} ${plural(r.steps, ['переход', 'перехода', 'переходов'])}`;
     }
     if (isManual(t)) return '<span class="man">вручную</span> <button class="link" data-act="reset">сбросить</button>';
-    if (t.skipReason) return esc(SKIP_TEXT[t.skipReason](t));
+    if (t.skipReason) return esc(SKIP_TEXT[t.skipReason]?.(t) ?? t.skipReason);
     return t.rule === 'по умолчанию' ? 'по умолчанию' : `правило: ${esc(t.rule)}`;
 }
 
@@ -385,7 +392,9 @@ function openBulkPicker(anchor) {
 }
 
 function onKeydown(e) {
-    if (e.key === 'Escape' && !isPickerOpen() && state.selection.size) clearSelection();
+    if (e.key !== 'Escape' || isPickerOpen() || !state.selection.size) return;
+    if (!$('modal').classList.contains('hidden')) return;
+    clearSelection();
 }
 
 // ── выполнение ──────────────────────────────────────────────────────────────
@@ -502,6 +511,7 @@ export async function onExecute() {
 
 export async function onRetry(t) {
     if (state.phase !== 'done') return;
+    showBanner(null);
     const prev = t.result;
     t.result = undefined;
     t.progress = 'running';
@@ -523,10 +533,20 @@ export async function onRetry(t) {
 }
 
 export async function onResend() {
+    showBanner(null);
     $('btn-resend').disabled = true;
-    const res = await api.resend_telegram();
-    state.telegram = { ok: !!res.ok, error: res.error || '', message: res.message || state.telegram.message };
-    appendLog(res.ok ? '✓ Отправлено со второй попытки' : '⚠ Снова ошибка: ' + res.error);
+    let res;
+    try {
+        res = await api.resend_telegram();
+    } catch (e) {
+        res = { ok: false, error: String(e) };
+    }
+    if (res.error === 'busy') {
+        showBanner(esc(MESSAGES.busy));
+    } else {
+        state.telegram = { ok: !!res.ok, error: res.error || '', message: res.message || state.telegram.message };
+        appendLog(res.ok ? '✓ Отправлено со второй попытки' : '⚠ Снова ошибка: ' + res.error);
+    }
     renderTelegram();
 }
 
@@ -569,7 +589,7 @@ export function init(settings, nav = () => {}) {
     INPUT_IDS.forEach((id) => ($(id).oninput = markStale));
     $('btn-main').onclick = onMainClick;
     $('btn-preview').onclick = () => showModal('Превью сообщения', previewHtml());
-    $('btn-copy-log').onclick = () => navigator.clipboard?.writeText($('log').textContent);
+    $('btn-copy-log').onclick = () => navigator.clipboard?.writeText($('log').textContent)?.catch?.(() => {});
     $('btn-toggle-log').onclick = toggleLog;
     $('bulk-move').onclick = (e) => openBulkPicker(e.currentTarget);
     $('bulk-skip').onclick = () => applyBulk(null);

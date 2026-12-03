@@ -93,7 +93,7 @@ describe('find', () => {
         await load();
         expect(state.phase).toBe('review');
         expect($('run-title').textContent).toBe('26.1.0-rc7');
-        expect($('run-meta').textContent).toContain('3 коммитов');
+        expect($('run-meta').textContent).toContain('3 коммита');
         expect($('btn-main').textContent).toBe('Выполнить · 1 →');
         expect(why('DEV-1')).toBe('по умолчанию');
         expect($('btn-preview').classList.contains('hidden')).toBe(false);
@@ -391,5 +391,205 @@ describe('execute', () => {
         run.appendLog('a');
         expect($('log').textContent).toBe('a\n');
         expect($('log-count').textContent).toBe('1 строка');
+    });
+});
+
+describe('review fixes', () => {
+    const OKR = { key: 'DEV-1', ok: true, skipped: false, steps: 2, assignee: 'ivanova', detail: '' };
+    const FAILR = { key: 'DEV-1', ok: false, skipped: false, steps: 0, assignee: null, detail: 'нет пути' };
+    const EXEC = (over = {}) => ({ results: [OKR], telegram_ok: true, telegram_error: '', message: 'msg', ...over });
+    const segDisabled = () => [...document.querySelectorAll('#mode-seg [data-mode]')].map((b) => b.disabled);
+    const three3 = () => [T(), T({ key: 'DEV-2' }), T({ key: 'DEV-3' })];
+    const sumOf = (key) => row(key).querySelector('.sum');
+
+    it('locks inputs while a search is in flight', async () => {
+        let resolve;
+        mockApi.parse_and_fetch.mockReturnValue(new Promise((r) => (resolve = r)));
+        run.init({ ...DEFAULT_SETTINGS }, nav);
+        fillManual();
+        const pending = run.onFind();
+        expect($('env').disabled).toBe(true);
+        expect(segDisabled()).toEqual([true, true]);
+        resolve(FETCH([T()]));
+        await pending;
+        expect($('env').disabled).toBe(false);
+        expect(segDisabled()).toEqual([false, false]);
+        expect(state.phase).toBe('review');
+    });
+
+    it('unlocks inputs after a failed search', async () => {
+        mockApi.parse_and_fetch.mockResolvedValue({ error: 'config' });
+        run.init({ ...DEFAULT_SETTINGS }, nav);
+        fillManual();
+        await run.onFind();
+        expect($('env').disabled).toBe(false);
+    });
+
+    it('resend rejection shows the error and re-enables the button', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue(EXEC({ telegram_ok: false, telegram_error: 'timeout' }));
+        await run.onExecute();
+        mockApi.resend_telegram.mockRejectedValue(new Error('boom'));
+        await run.onResend();
+        expect($('tg-banner').classList.contains('err')).toBe(true);
+        expect($('tg-banner').textContent).toContain('boom');
+        expect($('btn-resend').disabled).toBe(false);
+    });
+
+    it('resend busy shows the run banner and leaves telegram state', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue(EXEC({ telegram_ok: false, telegram_error: 'timeout' }));
+        await run.onExecute();
+        mockApi.resend_telegram.mockResolvedValue({ error: 'busy' });
+        await run.onResend();
+        expect($('run-banner').textContent).toBe('Дождись окончания текущей операции.');
+        expect($('tg-banner').textContent).toContain('timeout');
+        expect($('log').textContent).not.toContain('Снова ошибка');
+        expect($('btn-resend').disabled).toBe(false);
+    });
+
+    it('resend clears a previous banner', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue(EXEC({ telegram_ok: false, telegram_error: 'timeout' }));
+        await run.onExecute();
+        run.showBanner('old');
+        mockApi.resend_telegram.mockResolvedValue({ ok: true, error: '', message: 'm' });
+        await run.onResend();
+        expect($('run-banner').classList.contains('hidden')).toBe(true);
+    });
+
+    it('unknown skip reason falls back to the raw reason, escaped', async () => {
+        await load([T({ skip_reason: '<weird>' })]);
+        expect(why('DEV-1')).toBe('<weird>');
+        expect(row('DEV-1').querySelector('.why weird')).toBeNull();
+    });
+
+    it('copy log does not throw without or with a failing clipboard', () => {
+        run.init({ ...DEFAULT_SETTINGS }, nav);
+        const orig = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        expect(() => $('btn-copy-log').click()).not.toThrow();
+        Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText: () => Promise.reject(new Error('x')) },
+            configurable: true,
+        });
+        expect(() => $('btn-copy-log').click()).not.toThrow();
+        if (orig) Object.defineProperty(navigator, 'clipboard', orig);
+        else delete navigator.clipboard;
+    });
+
+    it('retry clears a previous banner', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue(EXEC({ results: [FAILR] }));
+        await run.onExecute();
+        run.showBanner('old');
+        mockApi.retry_ticket.mockResolvedValue(OKR);
+        await run.onRetry(state.tickets[0]);
+        expect($('run-banner').classList.contains('hidden')).toBe(true);
+    });
+
+    it('retry on busy restores the previous result', async () => {
+        await load();
+        mockApi.execute.mockResolvedValue(EXEC({ results: [FAILR] }));
+        await run.onExecute();
+        mockApi.retry_ticket.mockResolvedValue({ error: 'busy' });
+        await run.onRetry(state.tickets[0]);
+        expect(why('DEV-1')).toContain('нет пути');
+        expect($('run-banner').classList.contains('hidden')).toBe(false);
+    });
+
+    it('Escape is ignored while the modal is open', async () => {
+        await load(three3());
+        click(sumOf('DEV-1'), { ctrlKey: true });
+        click(sumOf('DEV-2'), { ctrlKey: true });
+        $('btn-preview').click();
+        expect($('modal').classList.contains('hidden')).toBe(false);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect(state.selection.size).toBe(2);
+    });
+
+    it('meta uses correct plurals', async () => {
+        await load([T()], { commit_count: 1 });
+        expect($('run-meta').textContent).toContain('1 коммит ·');
+        expect($('run-meta').textContent).toContain('1 тикет');
+        await load([T(), T({ key: 'DEV-2' })], { commit_count: 5 });
+        expect($('run-meta').textContent).toContain('5 коммитов · 2 тикета');
+    });
+
+    it('execute rejection: done, aborted meta, red banner without resend', async () => {
+        await load();
+        mockApi.execute.mockRejectedValue(new Error('crash'));
+        await run.onExecute();
+        expect(state.phase).toBe('done');
+        expect($('run-meta').textContent).toContain('выполнение прервано');
+        expect($('run-meta').textContent).not.toContain('0 из 0');
+        expect($('tg-banner').classList.contains('err')).toBe(true);
+        expect($('btn-resend')).toBeNull();
+    });
+
+    it('error rows are not selectable and skipped by shift range', async () => {
+        await load(three3(), { errors: { 'DEV-9': 'JIRA 404' } });
+        click(sumOf('DEV-9'), { ctrlKey: true });
+        expect(state.selection.size).toBe(0);
+        click(sumOf('DEV-1'));
+        click(sumOf('DEV-3'), { shiftKey: true });
+        expect([...state.selection]).toEqual(['DEV-1', 'DEV-2', 'DEV-3']);
+    });
+
+    it('unchecked rows are still selectable', async () => {
+        await load(three3());
+        const cb = row('DEV-1').querySelector('input.cb');
+        cb.checked = false;
+        cb.dispatchEvent(new Event('change'));
+        click(sumOf('DEV-1'), { ctrlKey: true });
+        expect(state.selection.has('DEV-1')).toBe(true);
+    });
+
+    it('ctrl toggles a selected row off; metaKey selects', async () => {
+        await load(three3());
+        click(sumOf('DEV-1'), { ctrlKey: true });
+        click(sumOf('DEV-1'), { ctrlKey: true });
+        expect(state.selection.size).toBe(0);
+        click(sumOf('DEV-2'), { metaKey: true });
+        expect(state.selection.has('DEV-2')).toBe(true);
+    });
+
+    it('bulk bar is hidden after execute', async () => {
+        await load(three3());
+        click(sumOf('DEV-1'), { ctrlKey: true });
+        click(sumOf('DEV-2'), { ctrlKey: true });
+        mockApi.execute.mockResolvedValue(EXEC());
+        await run.onExecute();
+        expect($('bulk-bar').classList.contains('hidden')).toBe(true);
+    });
+
+    it('stale disables the checkbox and the pill', async () => {
+        await load();
+        $('env').dispatchEvent(new Event('input'));
+        expect(row('DEV-1').querySelector('input.cb').disabled).toBe(true);
+        expect(pill('DEV-1').disabled).toBe(true);
+    });
+
+    it('«Новый прогон» keeps gitlab mode', async () => {
+        mockApi.fetch_from_gitlab.mockResolvedValue(FETCH([T()]));
+        run.init({ ...DEFAULT_SETTINGS, last_input_mode: 'gitlab', gitlab_ready: true }, nav);
+        $('gitlab-env').value = 'QA';
+        $('gitlab-tag').value = '26.1.0-rc7';
+        await run.onFind();
+        mockApi.execute.mockResolvedValue(EXEC());
+        await run.onExecute();
+        $('btn-main').click();
+        expect(state.mode).toBe('gitlab');
+        expect($('fields-gitlab').classList.contains('hidden')).toBe(false);
+    });
+
+    it.each([['gitlab_config'], ['jira_connect']])('%s banner links to connections', async (error) => {
+        mockApi.parse_and_fetch.mockResolvedValue({ error, detail: 'x' });
+        run.init({ ...DEFAULT_SETTINGS }, nav);
+        fillManual();
+        await run.onFind();
+        expect($('run-banner').textContent).toContain('Открыть подключения');
+        $('banner-open-conn').click();
+        expect(nav).toHaveBeenCalledWith('connections');
     });
 });

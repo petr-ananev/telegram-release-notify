@@ -27,3 +27,9 @@ def test_send_telegram_catches_request_exceptions(monkeypatch):
     ok, err = send_telegram(cfg, "msg")
     assert ok is False
     assert "bad proxy" in err
+
+
+def test_build_message_escapes_header_fields():
+    msg = build_message("jira.x", "Q<A>", "1.0<b>", "7&", [])
+    assert "<b>" not in msg
+    assert "Q&lt;A&gt; 1.0&lt;b&gt;-rc7&amp;" in msg
