@@ -84,6 +84,8 @@ def test_busy_guard(api):
     assert api.execute(["T-1"], "QA", "1", "1") == {"error": "busy"}
     assert api.parse_and_fetch("x") == {"error": "busy"}
     assert api.retry_ticket("T-1", "Testing") == {"error": "busy"}
+    assert api.fetch_from_gitlab("1.0.0-rc1") == {"error": "busy"}
+    assert api.resend_telegram() == {"error": "busy"}
 
 
 def test_parse_and_fetch_enriches_tickets(api, monkeypatch):
@@ -217,3 +219,46 @@ def test_retry_reloads_issue(api, monkeypatch):
 def test_resend_returns_message(api, sent):
     api._last_message = "hello"
     assert api.resend_telegram() == {"ok": True, "error": "", "message": "hello"}
+
+
+def test_js_failure_does_not_abort_execute(api, sent):
+    api._issues = {"T-1": _issue("T-1"), "T-2": _issue("T-2")}
+    api._targets = {"T-1": ("Testing", "already"), "T-2": ("Testing", "already")}
+    api._window = MagicMock()
+    api._window.evaluate_js.side_effect = Exception("boom")
+    res = api.execute(["T-1", "T-2"], "QA", "1", "1")
+    assert [r["key"] for r in res["results"]] == ["T-1", "T-2"]
+    assert res["telegram_ok"] is True
+    assert sent == [res["message"]]
+
+
+def test_set_ui_prefs_non_dict_ignored(api, monkeypatch):
+    patches = []
+    monkeypatch.setattr(api_mod, "update_settings", patches.append)
+    assert api.set_ui_prefs(None) == {"ok": True}
+    assert api.set_ui_prefs("dark") == {"ok": True}
+    assert patches == []
+
+
+def test_busy_released_after_exception(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1")}
+    api._targets = {"T-1": ("Testing", None)}
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(api_mod.jira_client, "transition_to", boom)
+    with pytest.raises(RuntimeError):
+        api.execute(["T-1"], "QA", "1", "1")
+    assert api._busy is False
+    assert api.resend_telegram().get("error") != "busy"
+
+
+def test_explicit_override_on_auto_skipped_ticket_transitions(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1", status="Testing")}
+    api._targets = {"T-1": ("Testing", "already")}
+    targets = []
+    monkeypatch.setattr(api_mod.jira_client, "transition_to",
+                        lambda j, i, m, t, log=None: (targets.append(t), TransitionResult(True, 1))[1])
+    api.execute(["T-1"], "QA", "1", "1", {"T-1": "Review"})
+    assert targets == ["Review"]

@@ -1,4 +1,5 @@
 import json
+import sys
 import threading
 
 from core import gitlab_client, jira_client
@@ -30,7 +31,11 @@ class Api:
     def _js(self, fn: str, *args) -> None:
         if self._window:
             params = ", ".join(json.dumps(a, ensure_ascii=False) for a in args)
-            self._window.evaluate_js(f"{fn}({params})")
+            try:
+                self._window.evaluate_js(f"{fn}({params})")
+            except Exception as e:
+                # колбэки в UI — best-effort: сбой JS не должен прерывать выполнение
+                print(f"evaluate_js failed: {e}", file=sys.stderr)
 
     def _log(self, line: str) -> None:
         self._js("appendLog", line)
@@ -74,6 +79,8 @@ class Api:
         return {"valid": cfg.is_valid()}
 
     def set_ui_prefs(self, prefs: dict) -> dict:
+        if not isinstance(prefs, dict):
+            return {"ok": True}
         patch = {}
         if prefs.get("theme") in THEMES:
             patch["theme"] = prefs["theme"]
@@ -274,6 +281,9 @@ class Api:
         return self._process(cfg, matrix, key, target)
 
     def resend_telegram(self) -> dict:
+        return self._guarded(lambda: self._resend_telegram())
+
+    def _resend_telegram(self) -> dict:
         if not self._last_message:
             return {"ok": False, "error": "нет сообщения для повтора", "message": None}
         cfg = load_config()

@@ -158,3 +158,9 @@ def test_update_settings_overwrites_corrupt_file(tmp_path):
     p.write_text("{oops", encoding="utf-8")
     update_settings({"theme": "light"}, path=p)
     assert json.loads(p.read_text(encoding="utf-8")) == {"theme": "light"}
+
+
+def test_update_settings_leaves_no_tmp_file(tmp_path):
+    p = tmp_path / "settings.json"
+    update_settings({"theme": "dark"}, path=p)
+    assert [f.name for f in tmp_path.iterdir()] == ["settings.json"]
