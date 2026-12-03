@@ -1,0 +1,76 @@
+:root,
+[data-theme='light'] {
+    --bg: linear-gradient(140deg, #ece6ff 0%, #f6f4ef 50%, #ffe9dc 100%);
+    --glass: rgba(255, 255, 255, 0.5);
+    --glass-border: rgba(255, 255, 255, 0.85);
+    --panel: #ffffff;
+    --panel-border: transparent;
+    --panel-shadow: 0 6px 24px rgba(60, 40, 140, 0.07);
+    --field: #f3f1ec;
+    --line: #efece6;
+    --text: #16161d;
+    --muted: #6b6878;
+    --faint: #a39fb0;
+    --accent: #ff5a2a;
+    --accent-bg: #ff5a2a;
+    --accent-shadow: 0 8px 18px rgba(255, 90, 42, 0.3);
+    --nav-on: #ffffff;
+    --pill-a-bg: #f3f1ec;
+    --pill-a: #7b7889;
+    --pill-b-bg: #16161d;
+    --pill-b: #ffffff;
+    --pill-cl-bg: #e9e6df;
+    --pill-cl: #16161d;
+    --pill-bug-bg: #ff5a2a;
+    --pill-bug: #ffffff;
+    --ok: #1f9a5e;
+    --ok-bg: #e7f7ee;
+    --warn: #d9480f;
+    --warn-bg: #fff6f1;
+    --unknown: #6b7fa8;
+    --sel-bg: #fff6f1;
+    --popover: #ffffff;
+    --overlay: rgba(22, 22, 29, 0.35);
+    --bar: #16161d;
+    --bar-text: #ffffff;
+    --av-bg: linear-gradient(135deg, #6bd0ff, #7c5cff);
+    --font: -apple-system, 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+}
+
+[data-theme='dark'] {
+    --bg: radial-gradient(1200px 500px at 85% -10%, #3a2a6b 0%, transparent 60%),
+        radial-gradient(900px 500px at -10% 110%, #5a2a1e 0%, transparent 55%), #121116;
+    --glass: rgba(255, 255, 255, 0.04);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --panel: rgba(255, 255, 255, 0.035);
+    --panel-border: rgba(255, 255, 255, 0.07);
+    --panel-shadow: none;
+    --field: rgba(255, 255, 255, 0.06);
+    --line: rgba(255, 255, 255, 0.07);
+    --text: #f2f0f7;
+    --muted: #8f8b9e;
+    --faint: #6f6b80;
+    --accent: #ff7a4d;
+    --accent-bg: linear-gradient(135deg, #ff7a4d, #ff4f7a);
+    --accent-shadow: 0 8px 22px rgba(255, 90, 90, 0.3);
+    --nav-on: rgba(255, 255, 255, 0.08);
+    --pill-a-bg: rgba(255, 255, 255, 0.06);
+    --pill-a: #8f8b9e;
+    --pill-b-bg: rgba(160, 140, 255, 0.18);
+    --pill-b: #d9ccff;
+    --pill-cl-bg: rgba(255, 255, 255, 0.1);
+    --pill-cl: #e0dde8;
+    --pill-bug-bg: rgba(255, 122, 77, 0.18);
+    --pill-bug: #ffb39a;
+    --ok: #5fe0a0;
+    --ok-bg: rgba(95, 224, 160, 0.12);
+    --warn: #ff9b7a;
+    --warn-bg: rgba(255, 122, 77, 0.08);
+    --unknown: #8fa3cc;
+    --sel-bg: rgba(255, 122, 77, 0.08);
+    --popover: #1e1c26;
+    --overlay: rgba(0, 0, 0, 0.5);
+    --bar: #2a2733;
+    --bar-text: #ffffff;
+}
