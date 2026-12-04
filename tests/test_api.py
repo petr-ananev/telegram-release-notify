@@ -109,6 +109,7 @@ def test_parse_and_fetch_enriches_tickets(api, monkeypatch):
     assert [s["status"] for s in t["statuses"]][:2] == ["Blocked", "Review"]
     assert res["commit_count"] == 1
     assert res["qa_statuses"] == ["Testing", "DEV Ready For Testing"]
+    assert res["browse_url"] == "https://jira.x/browse/"
     assert api._targets["DEV-1"] == ("Testing", None)
 
 

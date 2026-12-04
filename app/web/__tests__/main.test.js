@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { boot, showScreen } from '../js/main.js';
+import { describe, expect, it, vi } from 'vitest';
+import { boot, openExternalLinks, showScreen } from '../js/main.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -58,5 +58,31 @@ describe('main', () => {
         showScreen('appearance');
         expect($('screen-appearance').hidden).toBe(false);
         expect(document.querySelector('.nav-item.on').dataset.screen).toBe('appearance');
+    });
+});
+
+describe('external links', () => {
+    const clickLink = (html) => {
+        document.body.insertAdjacentHTML('beforeend', html);
+        const a = document.body.lastElementChild;
+        const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+        openExternalLinks({ target: a, preventDefault: () => ev.preventDefault() });
+        return ev;
+    };
+
+    it('opens http links without target in a new window instead of navigating the app', () => {
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        const ev = clickLink('<a href="https://jira.x/browse/DEV-1">DEV-1</a>');
+        expect(ev.defaultPrevented).toBe(true);
+        expect(open).toHaveBeenCalledWith('https://jira.x/browse/DEV-1', '_blank');
+        open.mockRestore();
+    });
+
+    it('leaves target=_blank and non-http links alone', () => {
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+        expect(clickLink('<a href="https://x" target="_blank">x</a>').defaultPrevented).toBe(false);
+        expect(clickLink('<a href="#top">x</a>').defaultPrevented).toBe(false);
+        expect(open).not.toHaveBeenCalled();
+        open.mockRestore();
     });
 });

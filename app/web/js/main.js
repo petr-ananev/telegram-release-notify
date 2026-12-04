@@ -13,6 +13,17 @@ export function showScreen(name) {
     document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.screen === name));
 }
 
+// Обычная ссылка увела бы само окно приложения со страницы; http-ссылки без target
+// открываем как новое окно — pywebview отдаёт его системному браузеру.
+export function openExternalLinks(e) {
+    const a = e.target?.closest?.('a[href]');
+    if (!a || a.target === '_blank' || !/^https?:/i.test(a.getAttribute('href'))) return;
+    e.preventDefault();
+    window.open(a.href, '_blank');
+}
+
+let linksBound = false;
+
 export async function boot() {
     // Python дёргает эти функции через evaluate_js — они должны быть глобальными.
     window.appendLog = run.appendLog;
@@ -20,6 +31,10 @@ export async function boot() {
     window.telegramProgress = run.telegramProgress;
 
     document.querySelectorAll('.nav-item').forEach((n) => (n.onclick = () => showScreen(n.dataset.screen)));
+    if (!linksBound) {
+        document.addEventListener('click', openExternalLinks);
+        linksBound = true;
+    }
     initModal();
 
     try {

@@ -12,6 +12,7 @@ export function reset() {
         toTag: null,
         commitCount: 0,
         qaStatuses: [],
+        browseUrl: '', // https://<jira>/browse/ — для ссылок на тикеты
         tickets: [],
         errors: {},
         selection: new Set(),

@@ -163,6 +163,7 @@ export async function onFind() {
         toTag: res.to_tag || null,
         commitCount: res.commit_count || 0,
         qaStatuses: res.qa_statuses || [],
+        browseUrl: res.browse_url || '',
         tickets: (res.tickets || []).map(toTicket),
         errors: res.errors || {},
         selection: new Set(),
@@ -243,6 +244,12 @@ export function whyHtml(t) {
     return t.rule === 'по умолчанию' ? 'по умолчанию' : `правило: ${esc(t.rule)}`;
 }
 
+// Ключ тикета — ссылка на JIRA; target=_blank → pywebview откроет системный браузер.
+const keyHtml = (key) =>
+    state.browseUrl
+        ? `<a class="k" href="${esc(state.browseUrl + key)}" target="_blank" rel="noopener noreferrer">${esc(key)}</a>`
+        : `<span class="k">${esc(key)}</span>`;
+
 function rowHtml(t) {
     const locked = rowsLocked();
     const eff = effectiveTarget(t);
@@ -254,7 +261,7 @@ function rowHtml(t) {
     const kind = [t.type, ...t.components].filter(Boolean).join(' · ').toLowerCase();
     return (
         `<div class="row${state.selection.has(t.key) ? ' bsel' : ''}${t.selected ? '' : ' off'}" data-key="${esc(t.key)}">` +
-        `${lead}<span class="k">${esc(t.key)}</span>` +
+        `${lead}${keyHtml(t.key)}` +
         `<span class="sum">${esc(t.summary)}<span class="t">${esc(kind)}</span></span>` +
         `<span class="flow"><span class="pill-a">${esc(t.status)}</span>→` +
         `<button class="pill-b ${cls}${isManual(t) ? ' ovr' : ''}" data-act="pick" ${locked ? 'disabled' : ''}>` +
@@ -266,7 +273,7 @@ function rowHtml(t) {
 function errorRowHtml(key, err) {
     return (
         `<div class="row err-row" data-key="${esc(key)}"><span class="res warn">⚠</span>` +
-        `<span class="k">${esc(key)}</span><span class="sum">не загружен</span><span class="why warn">${esc(err)}</span></div>`
+        `${keyHtml(key)}<span class="sum">не загружен</span><span class="why warn">${esc(err)}</span></div>`
     );
 }
 

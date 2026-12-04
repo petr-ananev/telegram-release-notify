@@ -173,6 +173,7 @@ class Api:
             "errors": errors,
             "qa_statuses": list(jira_client.QA_STATUSES),
             "commit_count": len(commits),
+            "browse_url": f"https://{cfg.jira_host}/browse/",
         }
 
     # ── шаг «Найти»: ручная вставка ──

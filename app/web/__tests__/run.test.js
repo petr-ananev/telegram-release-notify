@@ -623,3 +623,34 @@ describe('review fixes', () => {
         expect(nav).toHaveBeenCalledWith('connections');
     });
 });
+
+describe('ticket links', () => {
+    const URL = { browse_url: 'https://jira.x/browse/' };
+
+    it('key links to the JIRA issue in a new window', async () => {
+        await load([T()], URL);
+        const a = row('DEV-1').querySelector('a.k');
+        expect(a.getAttribute('href')).toBe('https://jira.x/browse/DEV-1');
+        expect(a.target).toBe('_blank');
+        expect(a.rel).toContain('noopener');
+    });
+
+    it('clicking the key does not select the row', async () => {
+        await load([T()], URL);
+        const a = row('DEV-1').querySelector('a.k');
+        a.addEventListener('click', (e) => e.preventDefault()); // jsdom не навигирует
+        click(a, { ctrlKey: true });
+        expect(row('DEV-1').classList.contains('bsel')).toBe(false);
+    });
+
+    it('error rows link too', async () => {
+        await load([T()], { ...URL, errors: { 'DEV-9': 'JIRA 404' } });
+        expect(row('DEV-9').querySelector('a.k').getAttribute('href')).toBe('https://jira.x/browse/DEV-9');
+    });
+
+    it('plain key without browse_url', async () => {
+        await load([T()]);
+        expect(row('DEV-1').querySelector('a.k')).toBeNull();
+        expect(row('DEV-1').querySelector('.k').textContent).toBe('DEV-1');
+    });
+});
