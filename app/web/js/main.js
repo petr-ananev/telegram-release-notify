@@ -42,7 +42,7 @@ export async function boot() {
         theme.init(s.theme);
         settings.init(s);
         run.init(s, showScreen);
-        rules.init().catch(() => {});
+        rules.init({ onSaved: run.applyRetarget }).catch(() => {});
 
         if (s.valid) {
             showScreen('run');

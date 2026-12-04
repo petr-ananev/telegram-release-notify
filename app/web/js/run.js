@@ -11,6 +11,7 @@ const SKIP_TEXT = {
     no_path: (t) => `нет пути в ${t.target}`,
     unknown_type: () => 'тип не в матрице',
     unknown_status: () => 'статус не в матрице',
+    rule_keep: (t) => (t.rule === 'по умолчанию' ? 'по умолчанию: не менять' : `правило «${t.rule}»: не менять`),
 };
 const MESSAGES = {
     no_tag: 'Укажи тег релиза.',
@@ -581,6 +582,20 @@ function onMainClick() {
     if (action === 'find') onFind();
     else if (action === 'execute') onExecute();
     else if (action === 'new-run') onNewRun();
+}
+
+// После сохранения правил: новые цели по правилам, ручные выборы остаются.
+export function applyRetarget(rows) {
+    if (state.phase !== 'review' && state.phase !== 'stale') return;
+    for (const r of rows || []) {
+        const t = findTicket(r.key);
+        if (!t) continue;
+        t.target = r.target;
+        t.rule = r.rule;
+        t.skipReason = r.skip_reason || null;
+        setOverride(t, t.override); // совпал с новой целью — больше не ручной
+    }
+    render();
 }
 
 export function render() {

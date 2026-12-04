@@ -715,3 +715,43 @@ describe('ticket columns', () => {
         expect(sum.querySelector('.t').textContent).toBe('Sub-task · Talys.SDE.BackEnd');
     });
 });
+
+describe('rules integration', () => {
+    it('shows rule names and rule_keep reasons', async () => {
+        await load([T({ rule: 'Лишние BE/FE-сабтаски' }), T({ key: 'DEV-2', target: null, rule: 'Не трогать', skip_reason: 'rule_keep' }), T({ key: 'DEV-3', target: null, rule: 'по умолчанию', skip_reason: 'rule_keep' })]);
+        expect(why('DEV-1')).toBe('правило: Лишние BE/FE-сабтаски');
+        expect(why('DEV-2')).toBe('правило «Не трогать»: не менять');
+        expect(why('DEV-3')).toBe('по умолчанию: не менять');
+        expect(pill('DEV-2').textContent).toBe('не менять');
+    });
+
+    it('applyRetarget updates targets and keeps manual overrides', async () => {
+        await load([T(), T({ key: 'DEV-2' })]);
+        pill('DEV-2').click();
+        pick('Review');
+        run.applyRetarget([
+            { key: 'DEV-1', target: 'Review', rule: 'Новое', skip_reason: null },
+            { key: 'DEV-2', target: null, rule: 'keep', skip_reason: 'rule_keep' },
+            { key: 'DEV-404', target: 'Testing', rule: 'x', skip_reason: null },
+        ]);
+        expect(pill('DEV-1').textContent).toBe('Review');
+        expect(why('DEV-1')).toBe('правило: Новое');
+        expect(pill('DEV-2').textContent).toBe('Review');
+        expect(why('DEV-2')).toContain('вручную');
+    });
+
+    it('applyRetarget drops an override that now equals the rule target', async () => {
+        await load([T()]);
+        pill('DEV-1').click();
+        pick('Review');
+        run.applyRetarget([{ key: 'DEV-1', target: 'Review', rule: 'Новое', skip_reason: null }]);
+        expect(why('DEV-1')).toBe('правило: Новое');
+    });
+
+    it('applyRetarget does nothing after execution', async () => {
+        await load([T()]);
+        state.phase = 'done';
+        run.applyRetarget([{ key: 'DEV-1', target: 'Review', rule: 'Новое', skip_reason: null }]);
+        expect(state.tickets[0].target).toBe('Testing');
+    });
+});
