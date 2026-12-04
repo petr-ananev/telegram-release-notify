@@ -185,3 +185,24 @@ def test_ticket_columns_invalid_ignored(tmp_path):
     for bad in ("x", [1, 2], {"key": 1}, {"key": "a", "task": 1, "flow": 1, "why": 1}):
         p.write_text(json.dumps({"ticket_columns": bad}), encoding="utf-8")
         assert load_config(path=p, load_env_file=False).ticket_columns == {}
+
+
+def test_rules_and_field_cache_defaults(tmp_path):
+    from core import rules
+    cfg = load_config(path=tmp_path / "missing.json", load_env_file=False)
+    assert cfg.rules == rules.default_ruleset()
+    assert cfg.jira_fields == {}
+
+
+def test_rules_from_json_and_garbage(tmp_path):
+    from core import rules
+    custom = {"version": 1, "rules": [], "default": None, "qa_statuses": []}
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"rules": custom, "jira_fields": {"fields": [], "projects": ["DEV"]}}), encoding="utf-8")
+    cfg = load_config(path=p, load_env_file=False)
+    assert cfg.rules == custom
+    assert cfg.jira_fields == {"fields": [], "projects": ["DEV"]}
+    p.write_text(json.dumps({"rules": {"rules": "x"}, "jira_fields": "x"}), encoding="utf-8")
+    cfg = load_config(path=p, load_env_file=False)
+    assert cfg.rules == rules.default_ruleset()
+    assert cfg.jira_fields == {}

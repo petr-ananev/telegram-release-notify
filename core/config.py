@@ -6,6 +6,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from core import rules as rules_mod
+
 APP_NAME = "release-notify"
 THEMES = ("light", "dark", "system")
 INPUT_MODES = ("manual", "gitlab")
@@ -36,6 +38,8 @@ class Config:
     theme: str = "system"
     last_input_mode: str = "manual"
     ticket_columns: dict = field(default_factory=dict)
+    rules: dict = field(default_factory=rules_mod.default_ruleset)
+    jira_fields: dict = field(default_factory=dict)   # кэш каталога полей JIRA
 
     def is_valid(self) -> bool:
         return all([self.bot_token, self.chat_id, self.jira_host,
@@ -116,6 +120,8 @@ def load_config(path: Path | None = None, load_env_file: bool = True) -> Config:
     cfg.theme = _choice(data.get("theme"), THEMES, "system")
     cfg.last_input_mode = _choice(data.get("last_input_mode"), INPUT_MODES, "manual")
     cfg.ticket_columns = ticket_columns(data.get("ticket_columns"))
+    cfg.rules = rules_mod.load(data.get("rules"))
+    cfg.jira_fields = data["jira_fields"] if isinstance(data.get("jira_fields"), dict) else {}
     return cfg
 
 
