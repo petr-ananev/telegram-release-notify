@@ -712,6 +712,6 @@ describe('ticket columns', () => {
         const sum = row('DEV-1').querySelector('.sum');
         expect(sum.querySelector('.s').textContent).toBe('Fix export');
         expect(sum.querySelector('.s').title).toBe('Fix export');
-        expect(sum.querySelector('.t').textContent).toBe('sub-task · talys.sde.backend');
+        expect(sum.querySelector('.t').textContent).toBe('Sub-task · Talys.SDE.BackEnd');
     });
 });

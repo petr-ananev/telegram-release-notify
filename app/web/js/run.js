@@ -259,7 +259,7 @@ function rowHtml(t) {
     else if (t.result) lead = t.result.ok ? '<span class="res ok">✓</span>' : '<span class="res warn">⚠</span>';
     else lead = `<input type="checkbox" class="cb" ${t.selected ? 'checked' : ''} ${locked ? 'disabled' : ''}>`;
     const cls = eff === null ? 'skip' : eff === 'Closed' ? 'cl' : t.type === 'Bug' ? 'bug' : '';
-    const kind = [t.type, ...t.components].filter(Boolean).join(' · ').toLowerCase();
+    const kind = [t.type, ...t.components].filter(Boolean).join(' · ');
     return (
         `<div class="row${state.selection.has(t.key) ? ' bsel' : ''}${t.selected ? '' : ' off'}" data-key="${esc(t.key)}">` +
         `${lead}${keyHtml(t.key)}` +

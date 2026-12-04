@@ -180,6 +180,16 @@
     display: flex;
     gap: 8px;
 }
+.fld-m {
+    min-width: 130px;
+    width: 130px;
+}
+/* «Превью» и главная кнопка переносятся только вместе и всегда прижаты вправо */
+.run-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
 #gitlab-hint {
     display: block;
     margin-top: 6px;

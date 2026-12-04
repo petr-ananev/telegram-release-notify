@@ -49,7 +49,7 @@
                             </div>
                             <div class="fields" id="fields-manual">
                                 <label class="fld fld-s"><small>Окружение</small><input id="env" list="env-list" value="QA" /></label>
-                                <label class="fld"><small>Релиз</small><input id="release" placeholder="26.1.0" /></label>
+                                <label class="fld fld-m"><small>Релиз</small><input id="release" placeholder="26.1.0" /></label>
                                 <label class="fld fld-s"><small>RC</small><input id="rc" placeholder="7" /></label>
                             </div>
                             <div class="fields hidden" id="fields-gitlab">
@@ -60,8 +60,10 @@
                                 <label class="fld fld-s"><small>Окружение</small><input id="gitlab-env" list="env-list" value="QA" /></label>
                             </div>
                             <span class="grow"></span>
-                            <button class="btn-ghost hidden" id="btn-preview" title="Превью сообщения в Telegram">Превью</button>
-                            <button class="btn-go" id="btn-main" data-action="find">Найти тикеты</button>
+                            <div class="run-actions">
+                                <button class="btn-ghost hidden" id="btn-preview" title="Превью сообщения в Telegram">Превью</button>
+                                <button class="btn-go" id="btn-main" data-action="find">Найти тикеты</button>
+                            </div>
                         </div>
                         <small class="hint hidden" id="gitlab-hint"></small>
                         <label class="fld fld-area" id="commits-wrap"
