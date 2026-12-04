@@ -654,3 +654,62 @@ describe('ticket links', () => {
         expect(row('DEV-1').querySelector('.k').textContent).toBe('DEV-1');
     });
 });
+
+describe('ticket columns', () => {
+    const handles = () => [...document.querySelectorAll('#ticket-list .row.head .rz')];
+    const cols = () => $('ticket-list').style.getPropertyValue('--cols');
+    const fire = (target, type, clientX) => target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX }));
+
+    it('renders a header with resize handles between every pair of columns', async () => {
+        await load();
+        const head = document.querySelector('#ticket-list .row.head');
+        expect(head.textContent).toContain('Ключ');
+        expect(head.textContent).toContain('Задача');
+        expect(head.textContent).toContain('Статус → цель');
+        expect(head.textContent).toContain('Правило');
+        expect(handles().map((h) => `${h.dataset.l}|${h.dataset.r}`)).toEqual(['key|task', 'task|flow', 'flow|why']);
+    });
+
+    it('applies saved widths from settings', async () => {
+        mockApi.parse_and_fetch.mockResolvedValue(FETCH([T()]));
+        run.init({ ...DEFAULT_SETTINGS, ticket_columns: { key: 0.25, task: 0.25, flow: 0.25, why: 0.25 } }, nav);
+        fillManual();
+        await run.onFind();
+        expect(cols()).toBe('18px minmax(0, 0.25fr) minmax(0, 0.25fr) minmax(0, 0.25fr) 28px minmax(0, 0.25fr)');
+    });
+
+    it('dragging a border resizes the neighbours and persists on release', async () => {
+        mockApi.parse_and_fetch.mockResolvedValue(FETCH([T()]));
+        run.init({ ...DEFAULT_SETTINGS, ticket_columns: { key: 0.25, task: 0.25, flow: 0.25, why: 0.25 } }, nav);
+        fillManual();
+        await run.onFind();
+        Object.defineProperty($('ticket-list'), 'clientWidth', { value: 1000, configurable: true });
+        const h = handles()[0];
+        fire(h, 'pointerdown', 100);
+        fire(window, 'pointermove', 186);
+        fire(window, 'pointerup', 186);
+        const saved = mockApi.set_ui_prefs.mock.calls.at(-1)[0].ticket_columns;
+        expect(saved.key).toBeGreaterThan(0.25);
+        expect(saved.task).toBeLessThan(0.25);
+        expect(saved.flow).toBe(0.25);
+        expect(cols()).toContain(`minmax(0, ${saved.key}fr)`);
+    });
+
+    it('double-click on a border restores default widths', async () => {
+        mockApi.parse_and_fetch.mockResolvedValue(FETCH([T()]));
+        run.init({ ...DEFAULT_SETTINGS, ticket_columns: { key: 0.25, task: 0.25, flow: 0.25, why: 0.25 } }, nav);
+        fillManual();
+        await run.onFind();
+        handles()[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        expect(cols()).not.toContain('0.25fr');
+        expect(mockApi.set_ui_prefs).toHaveBeenCalledWith({ ticket_columns: expect.objectContaining({ key: expect.any(Number) }) });
+    });
+
+    it('task cell shows summary with type and components on a second line', async () => {
+        await load([T({ type: 'Sub-task', components: ['Talys.SDE.BackEnd'] })]);
+        const sum = row('DEV-1').querySelector('.sum');
+        expect(sum.querySelector('.s').textContent).toBe('Fix export');
+        expect(sum.querySelector('.s').title).toBe('Fix export');
+        expect(sum.querySelector('.t').textContent).toBe('sub-task · talys.sde.backend');
+    });
+});

@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 APP_NAME = "release-notify"
 THEMES = ("light", "dark", "system")
 INPUT_MODES = ("manual", "gitlab")
+# Колонки списка тикетов с изменяемой шириной (доли, сумма = 1).
+TICKET_COLUMNS = ("key", "task", "flow", "why")
 
 _LOCK = threading.Lock()
 
@@ -33,6 +35,7 @@ class Config:
     gitlab_project: str = ""
     theme: str = "system"
     last_input_mode: str = "manual"
+    ticket_columns: dict = field(default_factory=dict)
 
     def is_valid(self) -> bool:
         return all([self.bot_token, self.chat_id, self.jira_host,
@@ -77,6 +80,17 @@ def _choice(value, allowed: tuple[str, ...], default: str) -> str:
     return value if value in allowed else default
 
 
+def ticket_columns(value) -> dict:
+    """Доли колонок списка тикетов, нормированные к сумме 1; {} если значение некорректно."""
+    if not isinstance(value, dict) or set(value) != set(TICKET_COLUMNS):
+        return {}
+    nums = [value[c] for c in TICKET_COLUMNS]
+    if not all(isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0 for n in nums):
+        return {}
+    total = sum(nums)
+    return {c: round(value[c] / total, 4) for c in TICKET_COLUMNS}
+
+
 def load_config(path: Path | None = None, load_env_file: bool = True) -> Config:
     """settings.json приоритетнее; отсутствующие в нём ключи берутся из env/.env."""
     if load_env_file:
@@ -101,6 +115,7 @@ def load_config(path: Path | None = None, load_env_file: bool = True) -> Config:
     # UI-настройки живут только в settings.json, без env-fallback.
     cfg.theme = _choice(data.get("theme"), THEMES, "system")
     cfg.last_input_mode = _choice(data.get("last_input_mode"), INPUT_MODES, "manual")
+    cfg.ticket_columns = ticket_columns(data.get("ticket_columns"))
     return cfg
 
 

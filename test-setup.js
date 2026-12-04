@@ -37,6 +37,7 @@ globalThis.DEFAULT_SETTINGS = {
     qa_lead: '',
     theme: 'system',
     last_input_mode: 'manual',
+    ticket_columns: {},
     valid: true,
     gitlab_ready: false,
 };

@@ -280,3 +280,11 @@ def test_set_window_theme_rejects_unknown(api, monkeypatch):
     assert api.set_window_theme("system") == {"ok": False}
     assert api.set_window_theme(None) == {"ok": False}
     assert calls == []
+
+
+def test_set_ui_prefs_ticket_columns(api, monkeypatch):
+    patches = []
+    monkeypatch.setattr(api_mod, "update_settings", patches.append)
+    api.set_ui_prefs({"ticket_columns": {"key": 1, "task": 1, "flow": 1, "why": 1}})
+    api.set_ui_prefs({"ticket_columns": {"key": 1}})
+    assert patches == [{"ticket_columns": {"key": 0.25, "task": 0.25, "flow": 0.25, "why": 0.25}}]

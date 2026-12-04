@@ -164,3 +164,24 @@ def test_update_settings_leaves_no_tmp_file(tmp_path):
     p = tmp_path / "settings.json"
     update_settings({"theme": "dark"}, path=p)
     assert [f.name for f in tmp_path.iterdir()] == ["settings.json"]
+
+
+def test_ticket_columns_default_empty(tmp_path):
+    cfg = load_config(path=tmp_path / "missing.json", load_env_file=False)
+    assert cfg.ticket_columns == {}
+
+
+def test_ticket_columns_from_json_normalized(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"ticket_columns": {"key": 1, "task": 2, "flow": 1, "why": 0}}), encoding="utf-8")
+    assert load_config(path=p, load_env_file=False).ticket_columns == {}  # ноль недопустим
+    p.write_text(json.dumps({"ticket_columns": {"key": 1, "task": 2, "flow": 1, "why": 1}}), encoding="utf-8")
+    assert load_config(path=p, load_env_file=False).ticket_columns == {
+        "key": 0.2, "task": 0.4, "flow": 0.2, "why": 0.2}
+
+
+def test_ticket_columns_invalid_ignored(tmp_path):
+    p = tmp_path / "settings.json"
+    for bad in ("x", [1, 2], {"key": 1}, {"key": "a", "task": 1, "flow": 1, "why": 1}):
+        p.write_text(json.dumps({"ticket_columns": bad}), encoding="utf-8")
+        assert load_config(path=p, load_env_file=False).ticket_columns == {}

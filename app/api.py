@@ -3,7 +3,7 @@ import sys
 import threading
 
 from core import gitlab_client, jira_client
-from core.config import INPUT_MODES, THEMES, Config, load_config, update_settings
+from core.config import INPUT_MODES, THEMES, Config, load_config, ticket_columns, update_settings
 from core.telegram import build_message, send_telegram
 from core.tickets import extract_jira_tickets
 from core.ui_theme import apply_titlebar
@@ -88,6 +88,9 @@ class Api:
             patch["theme"] = prefs["theme"]
         if prefs.get("last_input_mode") in INPUT_MODES:
             patch["last_input_mode"] = prefs["last_input_mode"]
+        columns = ticket_columns(prefs.get("ticket_columns"))
+        if columns:
+            patch["ticket_columns"] = columns
         if patch:
             update_settings(patch)
         return {"ok": True}

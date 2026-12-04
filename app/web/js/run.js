@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import * as columns from './columns.js';
 import { showModal } from './modal.js';
 import { effectiveTarget, isManual, manualOverrides, reset as resetState, setOverride, state } from './state.js';
 import { closePicker, commonStatuses, isPickerOpen, openPicker } from './status-picker.js';
@@ -262,7 +263,7 @@ function rowHtml(t) {
     return (
         `<div class="row${state.selection.has(t.key) ? ' bsel' : ''}${t.selected ? '' : ' off'}" data-key="${esc(t.key)}">` +
         `${lead}${keyHtml(t.key)}` +
-        `<span class="sum">${esc(t.summary)}<span class="t">${esc(kind)}</span></span>` +
+        `<span class="sum"><span class="s" title="${esc(t.summary)}">${esc(t.summary)}</span><span class="t">${esc(kind)}</span></span>` +
         `<span class="flow"><span class="pill-a">${esc(t.status)}</span>→` +
         `<button class="pill-b ${cls}${isManual(t) ? ' ovr' : ''}" data-act="pick" ${locked ? 'disabled' : ''}>` +
         `${esc(eff === null ? 'не менять' : eff)}</button></span>` +
@@ -284,10 +285,12 @@ export function renderList() {
     box.classList.toggle('stale', state.phase === 'stale');
     box.innerHTML =
         (state.phase === 'stale' ? '<div class="stale-note">Данные устарели — найди заново</div>' : '') +
+        (empty ? '' : columns.headerHtml()) +
         state.tickets.map(rowHtml).join('') +
         Object.entries(state.errors)
             .map(([k, e]) => errorRowHtml(k, e))
             .join('');
+    columns.bindResize(box);
     bindRows(box);
 }
 
@@ -590,6 +593,7 @@ export function render() {
 
 export function init(settings, nav = () => {}) {
     navigate = nav;
+    columns.setWidths(settings.ticket_columns);
     const mode = settings.last_input_mode === 'gitlab' && settings.gitlab_ready ? 'gitlab' : 'manual';
     setMode(mode, { persist: false });
     document.querySelectorAll('#mode-seg [data-mode]').forEach((b) => (b.onclick = () => onModeClick(b.dataset.mode)));
