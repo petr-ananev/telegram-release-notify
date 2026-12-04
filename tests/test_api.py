@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -5,6 +6,7 @@ import pytest
 
 import app.api as api_mod
 from app.api import Api
+from core import rules
 from core.jira_client import AssignResult, TransitionResult
 
 WF = {
@@ -19,12 +21,19 @@ WF = {
 }
 
 
-def _issue(key, type_name="Task", status="In Progress", summary="Fix"):
+def _issue(key, type_name="Task", status="In Progress", summary="Fix", components=(), parent=None,
+           created="2026-11-01T10:00:00.000+0300"):
     issue = MagicMock()
     issue.key = key
     issue.fields.issuetype.name = type_name
     issue.fields.status.name = status
     issue.fields.summary = summary
+    fields = {"issuetype": {"name": type_name, "subtask": type_name == "Sub-task"},
+              "status": {"name": status}, "summary": summary, "created": created,
+              "components": [{"name": c} for c in components]}
+    if parent:
+        fields["parent"] = {"key": parent}
+    issue.raw = {"key": key, "fields": fields}
     return issue
 
 
@@ -32,7 +41,8 @@ def _issue(key, type_name="Task", status="In Progress", summary="Fix"):
 def cfg():
     return SimpleNamespace(
         qa_testers=["t1"], qa_lead="lead", jira_host="jira.x", bot_token="b",
-        chat_id="c", telegram_proxy="", is_valid=lambda: True, gitlab_ready=lambda: True)
+        chat_id="c", telegram_proxy="", is_valid=lambda: True, gitlab_ready=lambda: True,
+        rules=rules.default_ruleset(), jira_fields={"fields": [], "projects": ["DEV", "T"]})
 
 
 @pytest.fixture
@@ -46,6 +56,9 @@ def api(monkeypatch, cfg, sent):
     monkeypatch.setattr(api_mod.jira_client, "load_workflow_matrix", lambda log=None: WF)
     monkeypatch.setattr(api_mod, "send_telegram",
                         lambda c, message: (sent.append(message), (True, ""))[1])
+    # никогда не трогаем настоящий settings.json и JIRA
+    monkeypatch.setattr(api_mod, "update_settings", lambda patch: None)
+    monkeypatch.setattr(api_mod.jira_client, "field_catalog", lambda jira, projects, log=None: [])
     a = Api()
     a._jira = MagicMock()
     return a
@@ -75,8 +88,13 @@ def test_set_ui_prefs_ignores_empty_patch(api, monkeypatch):
     assert patches == []
 
 
-def test_get_rules(api):
-    assert api.get_rules()["default"] == "Testing"
+def test_get_rules_shape(api, cfg):
+    r = api.get_rules()
+    assert r["ruleset"] == cfg.rules
+    assert r["defaults"] == rules.default_ruleset()
+    assert "Testing" in r["statuses"] and "Closed" in r["statuses"]
+    assert [f["id"] for f in r["catalog"]][:2] == ["issuetype", "components"]
+    assert r["has_search"] is False
 
 
 def test_busy_guard(api):
@@ -288,3 +306,168 @@ def test_set_ui_prefs_ticket_columns(api, monkeypatch):
     api.set_ui_prefs({"ticket_columns": {"key": 1, "task": 1, "flow": 1, "why": 1}})
     api.set_ui_prefs({"ticket_columns": {"key": 1}})
     assert patches == [{"ticket_columns": {"key": 0.25, "task": 0.25, "flow": 0.25, "why": 0.25}}]
+
+
+# ── конструктор правил ──
+
+WF_SUB = {**WF, "Sub-task": {"Open": {"In Progress": "s"}, "In Progress": {"Testing": "t", "Closed": "c"},
+                             "Testing": {"Closed": "c"}, "Closed": {}},
+          "Bug": {"Open": {"DEV Ready For Testing": "d"}, "DEV Ready For Testing": {}}}
+BE = "Talys.SDE.BackEnd"
+T1, T2 = "2026-11-01T10:00:00.000+0300", "2026-11-02T10:00:00.000+0300"
+
+
+def _two_be(monkeypatch, api, calls=None):
+    a = _issue("DEV-10", "Sub-task", "In Progress", components=[BE], parent="DEV-1", created=T1)
+    b = _issue("DEV-11", "Sub-task", "In Progress", components=[BE], parent="DEV-1", created=T2)
+    monkeypatch.setattr(api_mod.jira_client, "load_workflow_matrix", lambda log=None: WF_SUB)
+    monkeypatch.setattr(api_mod.jira_client, "connect", lambda cfg: MagicMock())
+    monkeypatch.setattr(api_mod.jira_client, "find_issues", lambda jira, tickets, log=None: ([a, b], {}))
+    sibs = [{"key": "DEV-10", "created": T1, "components": [BE]}, {"key": "DEV-11", "created": T2, "components": [BE]}]
+
+    def load(jira, raws, log=None):
+        if calls is not None:
+            calls.append([r["key"] for r in raws])
+        return {"DEV-1": sibs}
+
+    monkeypatch.setattr(api_mod.jira_client, "load_siblings", load)
+
+
+def test_fetch_applies_be_fe_rule(api, monkeypatch):
+    _two_be(monkeypatch, api)
+    res = api.parse_and_fetch("x(DEV-10)\ny(DEV-11)")
+    by = {t["key"]: t for t in res["tickets"]}
+    assert (by["DEV-10"]["target"], by["DEV-10"]["rule"]) == ("Closed", "Сабтаски")
+    assert (by["DEV-11"]["target"], by["DEV-11"]["rule"]) == ("Testing", "Лишние BE/FE-сабтаски")
+    assert api.get_rules()["has_search"] is True
+
+
+def test_fetch_rule_keep(api, monkeypatch, cfg):
+    cfg.rules = {"version": 1, "rules": [{"name": "keep", "enabled": True, "conditions": [], "target": None}],
+                 "default": "Testing", "qa_statuses": ["Testing"]}
+    issue = _issue("DEV-1")
+    monkeypatch.setattr(api_mod.jira_client, "connect", lambda c: MagicMock())
+    monkeypatch.setattr(api_mod.jira_client, "find_issues", lambda jira, tickets, log=None: ([issue], {}))
+    t = api.parse_and_fetch("x(DEV-1)")["tickets"][0]
+    assert (t["target"], t["rule"], t["skip_reason"]) == (None, "keep", "rule_keep")
+    assert api._targets["DEV-1"] == (None, "rule_keep")
+    assert api.parse_and_fetch.__self__ is api  # sanity
+
+
+def test_fetch_refreshes_field_cache_when_projects_missing(api, monkeypatch, cfg):
+    cfg.jira_fields = {}
+    patches, calls = [], []
+    monkeypatch.setattr(api_mod, "update_settings", patches.append)
+    monkeypatch.setattr(api_mod.jira_client, "field_catalog",
+                        lambda jira, projects, log=None: calls.append(projects) or [{"id": "cf"}])
+    monkeypatch.setattr(api_mod.jira_client, "connect", lambda c: MagicMock())
+    monkeypatch.setattr(api_mod.jira_client, "find_issues", lambda jira, tickets, log=None: ([_issue("DEV-1")], {}))
+    api.parse_and_fetch("x(DEV-1)")
+    assert calls == [["DEV"]]
+    assert patches[0]["jira_fields"]["projects"] == ["DEV"]
+    assert patches[0]["jira_fields"]["fields"] == [{"id": "cf"}]
+
+
+def test_save_rules_validates_and_retargets(api, monkeypatch, cfg):
+    _two_be(monkeypatch, api)
+    api.parse_and_fetch("x(DEV-10)\ny(DEV-11)")
+    patches = []
+    monkeypatch.setattr(api_mod, "update_settings", patches.append)
+    bad = rules.default_ruleset()
+    bad["default"] = "Nope"
+    res = api.save_rules(bad)
+    assert res["ok"] is False and res["errors"] and patches == []
+    off = rules.default_ruleset()
+    off["rules"][0]["enabled"] = False
+    res = api.save_rules(off)
+    assert res["ok"] is True and patches == [{"rules": off}]
+    assert {t["key"]: t["target"] for t in res["tickets"]} == {"DEV-10": "Closed", "DEV-11": "Closed"}
+    assert api._targets["DEV-11"] == ("Closed", None)
+
+
+def test_save_rules_without_search(api, monkeypatch):
+    monkeypatch.setattr(api_mod.jira_client, "load_workflow_matrix", lambda log=None: WF_SUB)
+    assert api.save_rules(rules.default_ruleset()) == {"ok": True, "tickets": []}
+
+
+def test_preview_rules_rows_and_sibling_cache(api, monkeypatch):
+    calls = []
+    _two_be(monkeypatch, api, calls)
+    api.parse_and_fetch("x(DEV-10)\ny(DEV-11)")
+    first = api.preview_rules(rules.default_ruleset())
+    api.preview_rules(rules.default_ruleset())
+    assert len(calls) == 1
+    by = {r["key"]: r for r in first["rows"]}
+    assert by["DEV-11"]["order"] == "2 из 2" and by["DEV-11"]["target"] == "Testing"
+    assert by["DEV-10"]["components"] == [BE] and by["DEV-10"]["type"] == "Sub-task"
+    bad = rules.default_ruleset()
+    bad["rules"][0]["conditions"][0]["values"] = []
+    assert api.preview_rules(bad)["errors"]
+
+
+def test_preview_rules_without_search(api, monkeypatch):
+    monkeypatch.setattr(api_mod.jira_client, "load_workflow_matrix", lambda log=None: WF_SUB)
+    assert api.preview_rules(rules.default_ruleset()) == {"rows": []}
+
+
+def test_refresh_jira_fields(api, monkeypatch):
+    assert api.refresh_jira_fields() == {"error": "no_search"}
+    patches = []
+    monkeypatch.setattr(api_mod, "update_settings", patches.append)
+    monkeypatch.setattr(api_mod.jira_client, "field_catalog",
+                        lambda jira, projects, log=None: [{"id": "cf_1", "name": "Epic Status", "kind": "list",
+                                                           "multi": False, "values": ["Open"], "group": "project"}])
+    monkeypatch.setattr(api_mod.jira_client, "connect", lambda c: MagicMock())
+    monkeypatch.setattr(api_mod.jira_client, "find_issues", lambda jira, tickets, log=None: ([_issue("DEV-1")], {}))
+    api.parse_and_fetch("x(DEV-1)")
+    res = api.refresh_jira_fields()
+    assert res["ok"] is True and res["fields_fetched_at"]
+    assert res["catalog"][-1]["id"] == "cf_1"
+    assert patches[-1]["jira_fields"]["projects"] == ["DEV"]
+
+
+class _Win:
+    def __init__(self, result):
+        self.result, self.calls = result, []
+
+    def create_file_dialog(self, kind, **kw):
+        self.calls.append((kind, kw))
+        return self.result
+
+
+def test_export_and_import_round_trip(api, tmp_path, monkeypatch):
+    monkeypatch.setattr(api_mod.jira_client, "load_workflow_matrix", lambda log=None: WF_SUB)
+    path = tmp_path / "rules.json"
+    api._window = _Win(str(path))
+    rs = rules.default_ruleset()
+    assert api.export_rules(rs) == {"ok": True, "path": str(path)}
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["app"] == "release-notify" and saved["rules"] == rs["rules"]
+    assert api._window.calls[0][1]["save_filename"] == "release-notify-rules.json"
+    api._window = _Win((str(path),))
+    assert api.import_rules() == {"ruleset": rs}
+
+
+def test_export_import_cancel_and_invalid(api, tmp_path):
+    api._window = _Win(None)
+    assert api.export_rules(rules.default_ruleset()) == {"ok": False, "cancelled": True}
+    assert api.import_rules() == {"cancelled": True}
+    bad = tmp_path / "bad.json"
+    bad.write_text("{nope", encoding="utf-8")
+    api._window = _Win(str(bad))
+    assert "error" in api.import_rules()
+    bad.write_text(json.dumps({"version": 1, "rules": "x"}), encoding="utf-8")
+    assert "error" in api.import_rules()
+
+
+def test_execute_assigns_only_for_configured_qa_statuses(api, monkeypatch, cfg):
+    cfg.rules = {**rules.default_ruleset(), "qa_statuses": ["Review"]}
+    api._issues = {"T-1": _issue("T-1")}
+    api._targets = {"T-1": ("Testing", None)}
+    monkeypatch.setattr(api_mod.jira_client, "transition_to",
+                        lambda *a, **k: TransitionResult(True, 2, ""))
+    assigned = []
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa",
+                        lambda *a, **k: assigned.append(1) or AssignResult(True, "t1", ""))
+    api.execute(["T-1"], "QA", "1", "1")
+    assert assigned == []

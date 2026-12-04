@@ -1,12 +1,18 @@
 import json
 import sys
 import threading
+from datetime import datetime
+from pathlib import Path
 
-from core import gitlab_client, jira_client
+import webview
+
+from core import gitlab_client, jira_client, rules
 from core.config import INPUT_MODES, THEMES, Config, load_config, ticket_columns, update_settings
 from core.telegram import build_message, send_telegram
 from core.tickets import extract_jira_tickets
 from core.ui_theme import apply_titlebar
+
+RULES_FILE_TYPES = ("JSON (*.json)",)
 
 # Поля, которые пишет экран настроек (03 Подключения + 04 Команда QA).
 SETTINGS_FIELDS = (
@@ -25,6 +31,7 @@ class Api:
         self._jira = None
         self._issues = {}           # key -> Issue
         self._targets = {}          # key -> (target, skip_reason)
+        self._siblings = {}         # parent key -> сабтаски родителя (для условия «порядок сабтаски»)
         self._last_message = None   # для «Повторить отправку»
         self._busy = False
         self._busy_lock = threading.Lock()
@@ -101,8 +108,152 @@ class Api:
             return {"ok": False}
         return {"ok": apply_titlebar(self._hwnd, theme == "dark")}
 
+    # ── правила ──
+    def _catalog(self, matrix: dict, cached: list) -> list[dict]:
+        return jira_client.merge_catalog(jira_client.base_catalog(matrix), cached or [])
+
     def get_rules(self) -> dict:
-        return jira_client.default_rules()
+        cfg = load_config()
+        matrix = jira_client.load_workflow_matrix(log=self._log)
+        return {
+            "ruleset": cfg.rules,
+            "defaults": rules.default_ruleset(),
+            "statuses": jira_client.all_statuses(matrix),
+            "catalog": self._catalog(matrix, cfg.jira_fields.get("fields")),
+            "fields_fetched_at": cfg.jira_fields.get("fetched_at"),
+            "has_search": bool(self._issues),
+        }
+
+    def _resolve(self, ruleset: dict, matrix: dict, issue):
+        res = rules.resolve(ruleset, issue.raw, self._siblings.get(rules.parent_key(issue.raw)))
+        if res.target is None:
+            return None, res.rule, "rule_keep"
+        reason = jira_client.skip_reason(matrix, issue.fields.issuetype.name,
+                                         issue.fields.status.name, res.target)
+        return res.target, res.rule, reason
+
+    def _ensure_siblings(self, ruleset: dict) -> None:
+        if not rules.needs_siblings(ruleset) or self._jira is None:
+            return
+        missing = [i.raw for i in self._issues.values()
+                   if rules.is_subtask(i.raw) and rules.parent_key(i.raw)
+                   and rules.parent_key(i.raw) not in self._siblings]
+        if missing:
+            self._siblings.update(jira_client.load_siblings(self._jira, missing, log=self._log))
+
+    def _retarget(self, ruleset: dict, matrix: dict) -> list[dict]:
+        self._ensure_siblings(ruleset)
+        out = []
+        for issue in self._issues.values():
+            target, rule, reason = self._resolve(ruleset, matrix, issue)
+            self._targets[issue.key] = (target, reason)
+            out.append({"key": issue.key, "target": target, "rule": rule, "skip_reason": reason})
+        return out
+
+    def save_rules(self, ruleset) -> dict:
+        return self._guarded(lambda: self._save_rules(ruleset))
+
+    def _save_rules(self, ruleset) -> dict:
+        matrix = jira_client.load_workflow_matrix(log=self._log)
+        errors = rules.validate(ruleset, jira_client.all_statuses(matrix))
+        if errors:
+            return {"ok": False, "errors": errors}
+        update_settings({"rules": ruleset})
+        return {"ok": True, "tickets": self._retarget(ruleset, matrix) if self._issues else []}
+
+    def preview_rules(self, ruleset) -> dict:
+        return self._guarded(lambda: self._preview_rules(ruleset))
+
+    def _preview_rules(self, ruleset) -> dict:
+        matrix = jira_client.load_workflow_matrix(log=self._log)
+        errors = rules.validate(ruleset, jira_client.all_statuses(matrix))
+        if errors:
+            return {"errors": errors}
+        if not self._issues:
+            return {"rows": []}
+        self._ensure_siblings(ruleset)
+        rows = []
+        for issue in self._issues.values():
+            target, rule, reason = self._resolve(ruleset, matrix, issue)
+            pos = rules.subtask_position(issue.raw, self._siblings.get(rules.parent_key(issue.raw)))
+            rows.append({
+                "key": issue.key,
+                "type": issue.fields.issuetype.name,
+                "components": rules.field_values(issue.raw.get("fields", {}), "components"),
+                "order": f"{pos[0]} из {pos[1]}" if pos and pos[1] > 1 else "",
+                "rule": rule,
+                "target": target,
+                "skip_reason": reason,
+            })
+        return {"rows": rows}
+
+    def _search_projects(self) -> list[str]:
+        return sorted({key.split("-")[0] for key in self._issues})
+
+    def _store_fields(self, projects: list[str]) -> dict:
+        data = {
+            "fetched_at": datetime.now().isoformat(timespec="minutes"),
+            "projects": projects,
+            "fields": jira_client.field_catalog(self._jira, projects, log=self._log),
+        }
+        update_settings({"jira_fields": data})
+        return data
+
+    def _maybe_refresh_fields(self, cfg) -> None:
+        projects = self._search_projects()
+        cached = cfg.jira_fields
+        if cached.get("fields") is not None and set(projects) <= set(cached.get("projects") or []):
+            return
+        try:
+            self._store_fields(projects)
+        except Exception as e:
+            self._log(f"Не удалось загрузить поля JIRA: {e}")
+
+    def refresh_jira_fields(self) -> dict:
+        return self._guarded(self._refresh_jira_fields)
+
+    def _refresh_jira_fields(self) -> dict:
+        if not self._issues or self._jira is None:
+            return {"error": "no_search"}
+        try:
+            data = self._store_fields(self._search_projects())
+        except Exception as e:
+            return {"error": "jira", "detail": str(e)[:200]}
+        matrix = jira_client.load_workflow_matrix(log=self._log)
+        return {"ok": True, "catalog": self._catalog(matrix, data["fields"]),
+                "fields_fetched_at": data["fetched_at"]}
+
+    def _dialog_path(self, kind, **kwargs) -> str | None:
+        if not self._window:
+            return None
+        result = self._window.create_file_dialog(kind, file_types=RULES_FILE_TYPES, **kwargs)
+        if not result:
+            return None
+        return result if isinstance(result, str) else result[0]
+
+    def export_rules(self, ruleset) -> dict:
+        path = self._dialog_path(webview.SAVE_DIALOG, save_filename="release-notify-rules.json")
+        if not path:
+            return {"ok": False, "cancelled": True}
+        Path(path).write_text(json.dumps({"app": "release-notify", **ruleset}, ensure_ascii=False, indent=2),
+                              encoding="utf-8")
+        return {"ok": True, "path": path}
+
+    def import_rules(self) -> dict:
+        path = self._dialog_path(webview.OPEN_DIALOG)
+        if not path:
+            return {"cancelled": True}
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            return {"error": f"Не удалось прочитать файл: {e}"}
+        if isinstance(data, dict):
+            data.pop("app", None)
+        matrix = jira_client.load_workflow_matrix(log=self._log)
+        errors = rules.validate(data, jira_client.all_statuses(matrix))
+        if errors:
+            return {"error": "; ".join(errors[:3])}
+        return {"ruleset": data}
 
     def test_telegram(self, data: dict) -> dict:
         cfg = self._config_from(data)
@@ -150,12 +301,13 @@ class Api:
         matrix = jira_client.load_workflow_matrix(log=self._log)
         self._issues = {i.key: i for i in issues}
         self._targets = {}
+        self._siblings = {}
+        self._ensure_siblings(cfg.rules)
         rows = []
         for issue in issues:
             issue_type = issue.fields.issuetype.name
             status = issue.fields.status.name
-            target, rule = jira_client.resolve_target(issue)
-            reason = jira_client.skip_reason(matrix, issue_type, status, target)
+            target, rule, reason = self._resolve(cfg.rules, matrix, issue)
             self._targets[issue.key] = (target, reason)
             assignee = "" if issue_type == "Sub-task" else (
                 jira_client.pick_assignee(issue, cfg.qa_testers, cfg.qa_lead) or "")
@@ -171,10 +323,12 @@ class Api:
                 "statuses": jira_client.statuses_for(matrix, issue_type, status),
                 "assignee": assignee,
             })
+        if issues:
+            self._maybe_refresh_fields(cfg)
         return {
             "tickets": rows,
             "errors": errors,
-            "qa_statuses": list(jira_client.QA_STATUSES),
+            "qa_statuses": list(cfg.rules["qa_statuses"]),
             "commit_count": len(commits),
             "browse_url": f"https://{cfg.jira_host}/browse/",
         }
@@ -236,7 +390,8 @@ class Api:
             return result
         tr = jira_client.transition_to(self._jira, issue, matrix, effective, log=self._log)
         result.update(ok=tr.ok, steps=tr.steps, detail=tr.error)
-        if tr.ok and jira_client.should_assign(issue.fields.issuetype.name, effective):
+        if tr.ok and jira_client.should_assign(issue.fields.issuetype.name, effective,
+                                               cfg.rules["qa_statuses"]):
             ar = jira_client.assign_qa(issue, cfg.qa_testers, cfg.qa_lead, log=self._log)
             result["assignee"] = ar.assignee
             if not ar.ok:
