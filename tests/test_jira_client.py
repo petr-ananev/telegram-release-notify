@@ -266,3 +266,161 @@ def test_assign_qa_update_raises():
     issue.update.side_effect = RuntimeError("denied")
     res = assign_qa(issue, ["tester1"], "lead", log=lambda _: None)
     assert res.ok is False and "denied" in res.error
+
+
+# ── конструктор правил: данные JIRA ──
+
+from types import SimpleNamespace  # noqa: E402
+
+import pytest  # noqa: E402
+
+from core import jira_client as jc  # noqa: E402
+
+WF2 = {
+    "Task": {"Open": {"Review": "r"}, "Review": {"Testing": "t"}, "Testing": {}},
+    "Sub-task": {"Open": {"Closed": "c"}, "Closed": {}},
+}
+
+
+def test_should_assign_with_custom_qa_statuses():
+    assert jc.should_assign("Task", "Review", qa_statuses=["Review"]) is True
+    assert jc.should_assign("Task", "Testing", qa_statuses=["Review"]) is False
+    assert jc.should_assign("Sub-task", "Review", qa_statuses=["Review"]) is False
+
+
+def test_all_statuses_sorted_unique():
+    assert jc.all_statuses(WF2) == ["Closed", "Open", "Review", "Testing"]
+
+
+def _found(key, created, *components):
+    return SimpleNamespace(raw={"key": key, "fields": {
+        "created": created, "components": [{"name": c} for c in components]}})
+
+
+def test_subtask_siblings_paginates_and_maps():
+    calls = []
+
+    def search(jql, startAt=0, maxResults=50, fields=None):
+        calls.append((jql, startAt, maxResults, fields))
+        if startAt == 0:
+            return [_found(f"DEV-{i}", "2026-11-01T10:00:00.000+0300", "BE") for i in range(100)]
+        return [_found("DEV-100", "2026-11-02T10:00:00.000+0300", "FE")]
+
+    jira = SimpleNamespace(search_issues=search)
+    out = jc.subtask_siblings(jira, "DEV-1")
+    assert len(out) == 101
+    assert out[-1] == {"key": "DEV-100", "created": "2026-11-02T10:00:00.000+0300", "components": ["FE"]}
+    assert calls[0][0] == "parent = DEV-1 ORDER BY created ASC, key ASC"
+    assert calls[0][3] == "components,created"
+    assert [c[1] for c in calls] == [0, 100]
+
+
+def _raw(key, type_, parent=None):
+    f = {"issuetype": {"name": type_, "subtask": type_ == "Sub-task"}}
+    if parent:
+        f["parent"] = {"key": parent}
+    return {"key": key, "fields": f}
+
+
+def test_load_siblings_once_per_parent_and_errors(monkeypatch):
+    seen, logs = [], []
+
+    def fake(jira, parent):
+        seen.append(parent)
+        if parent == "DEV-9":
+            raise RuntimeError("boom")
+        return [{"key": "x"}]
+
+    monkeypatch.setattr(jc, "subtask_siblings", fake)
+    raws = [_raw("DEV-2", "Sub-task", "DEV-1"), _raw("DEV-3", "Sub-task", "DEV-1"),
+            _raw("DEV-4", "Task"), _raw("DEV-10", "Sub-task", "DEV-9")]
+    out = jc.load_siblings(object(), raws, logs.append)
+    assert seen == ["DEV-1", "DEV-9"]
+    assert out == {"DEV-1": [{"key": "x"}], "DEV-9": None}
+    assert any("DEV-9" in line for line in logs)
+
+
+@pytest.mark.parametrize("schema, expected", [
+    ({"type": "option"}, ("list", False)),
+    ({"type": "array", "items": "option"}, ("list", True)),
+    ({"type": "array", "items": "component"}, ("list", True)),
+    ({"type": "array", "items": "string"}, ("list", True)),
+    ({"type": "user"}, ("list", False)),
+    ({"type": "priority"}, ("list", False)),
+    ({"type": "string"}, ("text", False)),
+    ({"type": "number"}, ("unsupported", False)),
+    ({"type": "datetime"}, ("unsupported", False)),
+    ({"type": "array", "items": "issuelinks"}, ("unsupported", True)),
+    (None, ("unsupported", False)),
+])
+def test_field_kind(schema, expected):
+    assert jc.field_kind(schema) == expected
+
+
+def test_base_catalog():
+    cat = jc.base_catalog(WF2)
+    ids = [f["id"] for f in cat]
+    assert ids == ["issuetype", "components", "status", "labels", "priority", "fixVersions", "reporter",
+                   "@subtask_order"]
+    by = {f["id"]: f for f in cat}
+    assert by["issuetype"]["values"] == ["Sub-task", "Task"]
+    assert by["status"]["values"] == jc.all_statuses(WF2)
+    assert by["labels"]["values"] is None and by["reporter"]["values"] is None
+    assert by["@subtask_order"]["kind"] == "computed"
+    assert {f["group"] for f in cat} == {"frequent", "computed"}
+
+
+def _meta_field(fid, name, schema, allowed=None):
+    raw = {"fieldId": fid, "name": name, "schema": schema}
+    if allowed is not None:
+        raw["allowedValues"] = allowed
+    return SimpleNamespace(raw=raw)
+
+
+def test_field_catalog_merges_issue_types():
+    fields = {
+        "1": [_meta_field("customfield_1", "Epic Status", {"type": "option"}, [{"value": "Open"}]),
+              _meta_field("components", "Component/s", {"type": "array", "items": "component"}, [{"name": "BE"}])],
+        "2": [_meta_field("customfield_1", "Epic Status", {"type": "option"}, [{"value": "Done"}]),
+              _meta_field("customfield_2", "Story Points", {"type": "number"})],
+    }
+    jira = SimpleNamespace(
+        project_issue_types=lambda p, startAt=0, maxResults=50: [SimpleNamespace(id="1"), SimpleNamespace(id="2")],
+        project_issue_fields=lambda p, it, startAt=0, maxResults=50: fields[it] if startAt == 0 else [],
+    )
+    cat = jc.field_catalog(jira, ["DEV"], print)
+    by = {f["id"]: f for f in cat}
+    assert by["components"]["values"] == ["BE"]
+    assert by["customfield_1"] == {"id": "customfield_1", "name": "Epic Status", "kind": "list", "multi": False,
+                                   "values": ["Open", "Done"], "group": "project"}
+    assert by["customfield_2"]["kind"] == "unsupported"
+
+
+def test_field_catalog_falls_back_to_createmeta():
+    def boom(*a, **k):
+        raise RuntimeError("404")
+
+    meta = {"projects": [{"issuetypes": [{"fields": {
+        "customfield_3": {"name": "Flagged", "schema": {"type": "array", "items": "option"},
+                          "allowedValues": [{"value": "Impediment"}]}}}]}]}
+    jira = SimpleNamespace(project_issue_types=boom, createmeta=lambda **kw: meta)
+    cat = jc.field_catalog(jira, ["DEV"], print)
+    assert cat == [{"id": "customfield_3", "name": "Flagged", "kind": "list", "multi": True,
+                    "values": ["Impediment"], "group": "project"}]
+
+
+def test_merge_catalog_enriches_frequent_and_drops_duplicates():
+    base = jc.base_catalog(WF2)
+    cached = [
+        {"id": "components", "name": "Component/s", "kind": "list", "multi": True, "values": ["BE", "FE"], "group": "project"},
+        {"id": "issuetype", "name": "Issue Type", "kind": "list", "multi": False, "values": ["Epic"], "group": "project"},
+        {"id": "customfield_1", "name": "Epic Status", "kind": "list", "multi": False, "values": ["Open"], "group": "project"},
+    ]
+    merged = jc.merge_catalog(base, cached)
+    by = {f["id"]: f for f in merged}
+    assert [f["id"] for f in merged].count("components") == 1
+    assert by["components"]["values"] == ["BE", "FE"] and by["components"]["group"] == "frequent"
+    assert by["components"]["name"] == "Компонент"
+    assert by["issuetype"]["values"] == ["Sub-task", "Task"]      # матрица важнее кэша
+    assert by["customfield_1"]["group"] == "project"
+    assert merged[-1]["id"] == "customfield_1"

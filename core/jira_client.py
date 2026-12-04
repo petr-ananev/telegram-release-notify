@@ -214,5 +214,149 @@ def default_rules() -> dict:
     }
 
 
-def should_assign(issue_type: str, effective_target: str) -> bool:
-    return issue_type != "Sub-task" and effective_target in QA_STATUSES
+def should_assign(issue_type: str, effective_target: str, qa_statuses=QA_STATUSES) -> bool:
+    return issue_type != "Sub-task" and effective_target in qa_statuses
+
+
+# ── конструктор правил: данные JIRA ──
+
+def all_statuses(workflow_matrix: dict) -> list[str]:
+    """Все статусы всех типов из матрицы переходов, отсортированные."""
+    return sorted({s for wf in workflow_matrix.values() for s in _all_statuses(wf)})
+
+
+def subtask_siblings(jira: JIRA, parent_key: str) -> list[dict]:
+    """Все сабтаски родителя: [{key, created, components}] (постранично)."""
+    jql = f"parent = {parent_key} ORDER BY created ASC, key ASC"
+    out, start, page = [], 0, 100
+    while True:
+        batch = jira.search_issues(jql, startAt=start, maxResults=page, fields="components,created")
+        for issue in batch:
+            fields = issue.raw.get("fields", {})
+            out.append({"key": issue.raw.get("key"), "created": fields.get("created"),
+                        "components": [c.get("name") for c in fields.get("components") or []]})
+        if len(batch) < page:
+            return out
+        start += page
+
+
+def load_siblings(jira: JIRA, raws: list[dict], log: Log = print) -> dict[str, list | None]:
+    """Соседи для каждого родителя сабтасок; при ошибке JIRA — None (условие порядка будет ложным)."""
+    from core import rules
+
+    out: dict[str, list | None] = {}
+    for raw in raws:
+        parent = rules.parent_key(raw)
+        if not parent or parent in out or not rules.is_subtask(raw):
+            continue
+        try:
+            out[parent] = subtask_siblings(jira, parent)
+        except Exception as e:
+            out[parent] = None
+            log(f"Не удалось загрузить сабтаски {parent}: {e}")
+    return out
+
+
+FREQUENT_FIELDS: list[tuple[str, str]] = [
+    ("issuetype", "Тип задачи"),
+    ("components", "Компонент"),
+    ("status", "Статус сейчас"),
+    ("labels", "Метки"),
+    ("priority", "Приоритет"),
+    ("fixVersions", "Fix Version/s"),
+    ("reporter", "Репортер"),
+]
+_LIST_TYPES = {"issuetype", "status", "priority", "resolution", "option", "component", "version", "user",
+               "string"}
+_FREE_INPUT = {"labels", "reporter"}   # значения вводятся руками
+
+
+def field_kind(schema: dict | None) -> tuple[str, bool]:
+    """(list | text | unsupported, multi) по schema поля JIRA."""
+    if not schema:
+        return "unsupported", False
+    kind = schema.get("type")
+    if kind == "array":
+        return ("list", True) if schema.get("items") in _LIST_TYPES else ("unsupported", True)
+    if kind == "string":
+        return "text", False
+    if kind in _LIST_TYPES:
+        return "list", False
+    return "unsupported", False
+
+
+def base_catalog(workflow_matrix: dict) -> list[dict]:
+    """Частые поля + вычисляемое «Порядок сабтаски»; доступны и без JIRA."""
+    values = {"issuetype": sorted(workflow_matrix), "status": all_statuses(workflow_matrix)}
+    items = [{"id": fid, "name": name, "kind": "list", "multi": fid in ("components", "labels", "fixVersions"),
+              "values": values.get(fid), "group": "frequent"} for fid, name in FREQUENT_FIELDS]
+    items.append({"id": "@subtask_order", "name": "Порядок сабтаски", "kind": "computed", "multi": False,
+                  "values": ["first", "not_first"], "group": "computed"})
+    return items
+
+
+def _allowed(values) -> list[str] | None:
+    if values is None:
+        return None
+    out = []
+    for v in values:
+        label = v.get("name") or v.get("value") if isinstance(v, dict) else str(v)
+        if label and label not in out:
+            out.append(label)
+    return out
+
+
+def _add_field(acc: dict, fid: str, name: str, schema, allowed) -> None:
+    kind, multi = field_kind(schema)
+    values = None if fid in _FREE_INPUT else _allowed(allowed)
+    item = acc.setdefault(fid, {"id": fid, "name": name, "kind": kind, "multi": multi,
+                                "values": values, "group": "project"})
+    if values and item["values"] is not None:
+        item["values"] += [v for v in values if v not in item["values"]]
+    elif values and item["values"] is None:
+        item["values"] = values
+
+
+def _paged(fetch) -> list:
+    out, start = [], 0
+    while True:
+        batch = list(fetch(start))
+        out += batch
+        if len(batch) < 50:
+            return out
+        start += 50
+
+
+def field_catalog(jira: JIRA, project_keys: list[str], log: Log = print) -> list[dict]:
+    """Поля проектов из createmeta: [{id, name, kind, multi, values, group: "project"}]."""
+    acc: dict[str, dict] = {}
+    for project in project_keys:
+        try:
+            types = _paged(lambda s: jira.project_issue_types(project, startAt=s, maxResults=50))
+            for it in types:
+                for f in _paged(lambda s: jira.project_issue_fields(project, it.id, startAt=s, maxResults=50)):
+                    raw = f.raw
+                    _add_field(acc, raw.get("fieldId"), raw.get("name"), raw.get("schema"),
+                               raw.get("allowedValues"))
+        except Exception as e:
+            log(f"createmeta per issue type unavailable for {project} ({e}), using legacy createmeta")
+            meta = jira.createmeta(projectKeys=project, expand="projects.issuetypes.fields")
+            for proj in meta.get("projects", []):
+                for it in proj.get("issuetypes", []):
+                    for fid, f in it.get("fields", {}).items():
+                        _add_field(acc, fid, f.get("name"), f.get("schema"), f.get("allowedValues"))
+    return list(acc.values())
+
+
+def merge_catalog(base: list[dict], cached: list[dict]) -> list[dict]:
+    """Базовый каталог + кэш полей проекта: частые поля получают значения из кэша, если своих нет."""
+    by_id = {f["id"]: f for f in cached}
+    merged = []
+    for item in base:
+        extra = by_id.get(item["id"])
+        if extra and item["values"] is None and item["id"] not in _FREE_INPUT:
+            item = {**item, "values": extra.get("values")}
+        merged.append(item)
+    known = {f["id"] for f in base}
+    return merged + [f for f in cached if f["id"] not in known]
+
