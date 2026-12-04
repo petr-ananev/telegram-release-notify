@@ -1,3 +1,4 @@
+import ctypes
 import sys
 
 import webview
@@ -7,8 +8,16 @@ from core.config import load_config
 from core.resources import resource_path
 from core.ui_theme import apply_titlebar, is_dark, window_background
 
+# Запуск из исходников на Windows: без правок окно выглядело бы как python.exe.
+# В собранном .exe иконка и группировка на панели задач уже свои.
+FROM_SOURCE_ON_WINDOWS = sys.platform == "win32" and not getattr(sys, "frozen", False)
+
 
 def main() -> None:
+    if FROM_SOURCE_ON_WINDOWS:
+        # Свой AppUserModelID: иначе панель задач группирует окно с python.exe и берёт его иконку.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ReleaseNotify.dev")
+
     api = Api()
     theme = load_config().theme
     window = webview.create_window(
@@ -27,10 +36,9 @@ def main() -> None:
         if sys.platform == "win32":
             api._hwnd = window.native.Handle.ToInt32()
             apply_titlebar(api._hwnd, is_dark(theme))
-            if not getattr(sys, "frozen", False):
-                # Из исходников окно получило бы иконку python.exe; в .exe она уже своя.
-                from System.Drawing import Icon
-                window.native.Icon = Icon(str(resource_path("assets/icon/icon.ico")))
+        if FROM_SOURCE_ON_WINDOWS:
+            from System.Drawing import Icon
+            window.native.Icon = Icon(str(resource_path("assets/icon/icon.ico")))
 
     window.events.before_show += on_before_show
     webview.start()
