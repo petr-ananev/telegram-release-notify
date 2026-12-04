@@ -67,8 +67,8 @@
 
 - **`build.spec`:**
   - `EXE(..., icon='assets/icon/icon.ico')` — иконка `.exe`. pywebview на Windows берёт иконку окна из `sys.executable`, поэтому в собранном приложении заголовок и панель задач получают её автоматически;
-  - `BUNDLE(..., icon='assets/icon/icon.icns')`;
-  - `assets/icon/icon.ico` добавляется в `datas` (нужен для хука ниже).
+  - `BUNDLE(..., icon='assets/icon/icon.icns')`; на macOS и `EXE` получает `.icns`, чтобы PyInstaller не конвертировал `.ico`.
+  - В `datas` иконка не нужна: хук ниже работает только при запуске из исходников.
 - **Запуск из исходников (Windows):** в существующем хуке `before_show` в `app/main.py`, если не `sys.frozen`, окну ставится `window.native.Icon = System.Drawing.Icon(str(resource_path("assets/icon/icon.ico")))`. Ошибка не мешает старту: её ловит и логирует обработчик событий pywebview. В собранном `.exe` иконка уже взята из exe, повторно её не ставим.
 - **macOS из исходников:** Dock показывает Python. Это касается только разработки, вне объёма.
 
