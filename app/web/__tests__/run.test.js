@@ -98,6 +98,8 @@ describe('find', () => {
         expect($('btn-main').textContent).toBe('Выполнить · 1 →');
         expect(why('DEV-1')).toBe('по умолчанию');
         expect($('btn-preview').classList.contains('hidden')).toBe(false);
+        expect($('btn-preview').classList.contains('btn-ghost')).toBe(true);
+        expect($('btn-preview').textContent).toBe('Превью');
     });
 
     it('gitlab fetch parses the tag and shows the previous tag', async () => {
