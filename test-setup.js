@@ -17,6 +17,11 @@ const API_METHODS = [
     'execute',
     'retry_ticket',
     'resend_telegram',
+    'save_rules',
+    'preview_rules',
+    'refresh_jira_fields',
+    'export_rules',
+    'import_rules',
 ];
 
 const mockApi = Object.fromEntries(API_METHODS.map((m) => [m, vi.fn()]));
@@ -58,7 +63,15 @@ globalThis.fireMediaChange = () => media.listeners.forEach((cb) => cb({ matches:
 function resetApi() {
     for (const m of API_METHODS) mockApi[m].mockReset();
     mockApi.get_settings.mockResolvedValue({ ...globalThis.DEFAULT_SETTINGS });
-    mockApi.get_rules.mockResolvedValue({ rules: [], default: 'Testing', qa_statuses: [] });
+    const emptyRules = { version: 1, rules: [], default: 'Testing', qa_statuses: [] };
+    mockApi.get_rules.mockResolvedValue({
+        ruleset: emptyRules,
+        defaults: emptyRules,
+        statuses: ['Testing'],
+        catalog: [],
+        fields_fetched_at: null,
+        has_search: false,
+    });
     mockApi.get_gitlab_tags.mockResolvedValue({ tags: [] });
     for (const m of API_METHODS.filter((x) => !['get_settings', 'get_rules', 'get_gitlab_tags'].includes(x))) {
         mockApi[m].mockResolvedValue({});

@@ -405,24 +405,361 @@ body.col-resizing {
 }
 
 /* ── 02 Правила ── */
-.rules-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: 12px;
+/* ── 02 Правила: конструктор ── */
+.rules-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 6px;
 }
-.rules-table th {
-    text-align: left;
+.rules-toolbar .hint {
+    flex: 1;
+}
+.rules-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.rule-card {
+    padding: 12px 16px;
+    outline: none;
+}
+.rule-card:focus-visible {
+    box-shadow: 0 0 0 1.5px var(--accent);
+}
+.rule-card.off {
+    opacity: 0.55;
+}
+.rule-card.dragging {
+    opacity: 0.4;
+}
+.rule-hd {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+.rule-drag {
+    color: var(--faint);
+    letter-spacing: -2px;
+    cursor: grab;
+    user-select: none;
+}
+.rule-n {
+    font-family: var(--mono);
+    color: var(--faint);
+    font-size: 11px;
+    min-width: 12px;
+}
+.rule-name {
+    font-weight: 700;
+    font-size: 13.5px;
+    background: transparent;
+    border-radius: 8px;
+    padding: 3px 6px;
+    margin-left: -6px;
+    min-width: 0;
+    width: 340px;
+}
+.rule-name:hover,
+.rule-name:focus {
+    background: var(--field);
+}
+.rule-else-nm {
+    font-weight: 700;
+}
+.sw {
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--field);
+    position: relative;
+    flex-shrink: 0;
+}
+.sw::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    transition: left 0.15s;
+}
+.sw.on {
+    background: var(--accent-bg);
+}
+.sw.on::after {
+    left: 18px;
+}
+.rule-x {
+    color: var(--faint);
+}
+.rule-bd {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    padding-left: 24px;
+}
+.rule-bd .kw {
     font-family: var(--mono);
     font-size: 10.5px;
     letter-spacing: 0.1em;
+    color: var(--faint);
+    text-transform: uppercase;
+}
+.cond {
+    background: var(--field);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12.5px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cond b {
+    font-weight: 600;
+}
+.cond:hover {
+    box-shadow: inset 0 0 0 1px var(--faint);
+}
+.rule-bd .arrow {
+    color: var(--accent);
+    font-weight: 700;
+}
+.rule-target {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--field);
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.rule-target::after {
+    content: '▾';
+    color: var(--faint);
+    font-size: 10px;
+}
+.rule-target.keep {
+    background: transparent;
+    border: 1.5px dashed var(--faint);
+    color: var(--muted);
+}
+.add-dashed {
+    color: var(--muted);
+    font-size: 12.5px;
+    border: 1.5px dashed var(--faint);
+    border-radius: 10px;
+    padding: 7px 12px;
+    white-space: nowrap;
+}
+.add-dashed.sm {
+    padding: 4px 9px;
+}
+.add-dashed:hover {
+    color: var(--text);
+    border-color: var(--muted);
+}
+.rule-warn {
+    padding: 6px 0 0 24px;
+    color: var(--warn);
+}
+.rules-preview h3 .hint {
+    font-weight: 400;
+}
+.pv-row {
+    display: grid;
+    grid-template-columns: 90px 80px minmax(0, 1fr) 170px 170px;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 0;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+}
+.pv-row .k {
+    font-family: var(--mono);
+    color: var(--muted);
+}
+.pv-meta,
+.pv-rule {
+    color: var(--faint);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pv-rule {
+    color: var(--muted);
+}
+
+/* поповеры конструктора (js/rule-popover.js) */
+.rule-pop {
+    position: fixed;
+    z-index: 50;
+    width: 380px;
+    max-height: 70vh;
+    overflow: auto;
+    background: var(--popover);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.rp-title,
+.rp-grp,
+.rp-l,
+.rp-count {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--faint);
-    font-weight: 400;
-    padding: 8px 0;
 }
-.rules-table td {
-    padding: 10px 0;
+.rp-grp {
+    padding: 8px 8px 2px;
+}
+.rp-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.rp-l {
+    width: 44px;
+    flex-shrink: 0;
+}
+.rp-field {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    background: var(--field);
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-weight: 600;
+    font-size: 12.5px;
+}
+.rp-caret {
+    color: var(--faint);
+    font-size: 10px;
+}
+.rp-search,
+.rp-text,
+.rp-chip-input {
+    background: var(--field);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    width: 100%;
+}
+.rp-values {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.rp-values:empty {
+    display: none;
+}
+.rp-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 240px;
+    overflow: auto;
+}
+.rp-fields {
+    max-height: 360px;
+}
+.rp-opt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    text-align: left;
+}
+.rp-opt:hover {
+    background: var(--field);
+}
+.rp-opt.on,
+.rp-opt.sel {
+    background: var(--sel-bg);
+}
+.rp-opt.dis {
+    opacity: 0.45;
+    cursor: default;
+}
+.rp-ck {
+    width: 14px;
+    color: var(--accent);
+}
+.rp-cb {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    border: 1.5px solid var(--faint);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+}
+.rp-opt.on .rp-cb {
+    background: var(--accent-bg);
+    border-color: transparent;
+}
+.rp-opt.on .rp-cb::after {
+    content: '✓';
+    color: #fff;
+}
+.rp-tag {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--faint);
+}
+.rp-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.rp-chips:empty {
+    display: none;
+}
+.rp-chip {
+    background: var(--field);
+    border-radius: 999px;
+    padding: 4px 6px 4px 10px;
+    font-size: 12.5px;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+}
+.rp-x {
+    color: var(--faint);
+}
+.rp-ft {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     border-top: 1px solid var(--line);
+    padding-top: 10px;
+}
+.rp-done {
+    background: var(--accent-bg);
+    color: #fff;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 10px;
+    font-size: 12.5px;
 }
 
 /* ── 03/04 настройки ── */

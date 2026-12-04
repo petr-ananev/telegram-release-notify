@@ -91,23 +91,31 @@
                     </div>
                 </section>
 
-                <!-- 02 Правила (временный экран, только чтение) -->
+                <!-- 02 Правила: конструктор -->
                 <section class="screen" id="screen-rules" hidden>
                     <div class="page-h">
-                        <div class="kicker">Правила / только чтение</div>
+                        <div class="kicker">Правила / конструктор</div>
                         <h2>Правила статусов</h2>
                     </div>
+                    <div class="banner hidden" id="rules-banner"></div>
+                    <div class="rules-toolbar">
+                        <span class="hint" id="rules-fields-info"></span>
+                        <button class="link" id="btn-fields-refresh">Обновить поля</button>
+                        <button class="link" id="btn-rules-import">Импорт</button>
+                        <button class="link" id="btn-rules-export">Экспорт</button>
+                    </div>
+                    <div class="rules-list" id="rules-list"></div>
+                    <div><button class="add-dashed" id="btn-rule-add">+ добавить правило</button></div>
+                    <div class="panel rules-preview" id="rules-preview"></div>
                     <div class="panel">
-                        <table class="rules-table">
-                            <thead>
-                                <tr>
-                                    <th>Тип задачи</th>
-                                    <th>Целевой статус</th>
-                                </tr>
-                            </thead>
-                            <tbody id="rules-body"></tbody>
-                        </table>
-                        <p class="hint" id="rules-qa"></p>
+                        <h3>Переназначение на QA</h3>
+                        <p class="hint">Тикет (кроме Sub-task) уходит тестировщику, если его итоговый статус в списке.</p>
+                        <div class="chips" id="rules-qa"></div>
+                    </div>
+                    <div class="save-bar">
+                        <button class="link" data-action="rules-reset">Сбросить к стандартным</button>
+                        <button class="link" data-action="rules-cancel">Отменить изменения</button>
+                        <button class="btn-go" data-action="rules-save">Сохранить</button>
                     </div>
                 </section>
 
