@@ -47,9 +47,14 @@ function show(anchor, html, bind) {
     const rect = anchor.getBoundingClientRect();
     pop.classList.remove('hidden');
     pop.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8))}px`;
+    // снизу, если влезает; иначе сверху; иначе прижать к низу окна, не выше 8px
     const h = pop.offsetHeight;
     const below = rect.bottom + 6;
-    pop.style.top = `${below + h > window.innerHeight - 8 ? Math.max(8, rect.top - 6 - h) : below}px`;
+    let top = below;
+    if (below + h > window.innerHeight - 8) {
+        top = rect.top - 6 - h >= 8 ? rect.top - 6 - h : Math.max(8, window.innerHeight - 8 - h);
+    }
+    pop.style.top = `${top}px`;
     listeners = {
         key: (e) => {
             if (e.key === 'Escape') closeRulePopover();
@@ -181,8 +186,9 @@ export function openCondition(anchor, { cond, field, onApply, onDelete, onChange
                 const list = box.querySelector('.rp-list');
                 const renderList = (query) => {
                     const q = query.trim().toLowerCase();
-                    const extra = draft.values.filter((v) => !field.values.includes(v));
-                    const all = [...extra, ...field.values].filter((v) => !q || v.toLowerCase().includes(q));
+                    // отмеченные — первыми, чтобы не искать их среди сотни компонентов
+                    const rest = field.values.filter((v) => !draft.values.includes(v));
+                    const all = [...draft.values, ...rest].filter((v) => !q || v.toLowerCase().includes(q));
                     list.innerHTML = all
                         .map((v) => `<button type="button" class="rp-opt${draft.values.includes(v) ? ' on' : ''}" data-v="${esc(v)}"><span class="rp-cb"></span>${esc(v)}</button>`)
                         .join('');

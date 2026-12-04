@@ -60,6 +60,7 @@ describe('openCondition', () => {
         const onApply = vi.fn();
         openCondition(anchor(), { cond: { field: 'components', label: 'Компонент', op: 'in', values: ['Talys.SDE.BackEnd'] }, field: COMPONENTS, onApply, onDelete: () => {}, onChangeField: () => {} });
         expect(q('.rp-opt.on').textContent).toContain('Talys.SDE.BackEnd');
+        expect(qa('.rp-opt')[0].dataset.v).toBe('Talys.SDE.BackEnd'); // отмеченные первыми
         typeIn(q('.rp-search'), 'front');
         expect(qa('.rp-opt').length).toBe(1);
         qa('.rp-opt')[0].click();
