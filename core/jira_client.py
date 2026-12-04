@@ -10,13 +10,6 @@ from .resources import resource_path
 
 Log = Callable[[str], None]
 
-DEFAULT_RULES: list[tuple[str, str]] = [
-    ("Bug", "DEV Ready For Testing"),
-    ("Sub-task", "Closed"),
-]
-DEFAULT_TARGET = "Testing"
-# Статусы, при переводе в которые тикет переназначается на QA.
-QA_STATUSES: tuple[str, ...] = ("Testing", "DEV Ready For Testing")
 
 
 def connect(cfg: Config) -> JIRA:
@@ -193,28 +186,8 @@ def change_assignee(issue: Issue, qa_testers: list[str], qa_lead: str,
     return assign_qa(issue, qa_testers, qa_lead, log).ok
 
 
-def resolve_target(issue: Issue) -> tuple[str, str]:
-    """(целевой статус, причина) по правилам по умолчанию."""
-    issue_type = issue.fields.issuetype.name
-    for rule_type, status in DEFAULT_RULES:
-        if rule_type == issue_type:
-            return status, rule_type
-    return DEFAULT_TARGET, "по умолчанию"
-
-
-def target_status_for(issue: Issue) -> str:
-    return resolve_target(issue)[0]
-
-
-def default_rules() -> dict:
-    return {
-        "rules": [{"type": t, "status": s} for t, s in DEFAULT_RULES],
-        "default": DEFAULT_TARGET,
-        "qa_statuses": list(QA_STATUSES),
-    }
-
-
-def should_assign(issue_type: str, effective_target: str, qa_statuses=QA_STATUSES) -> bool:
+def should_assign(issue_type: str, effective_target: str, qa_statuses) -> bool:
+    """Переназначать на QA: не Sub-task и итоговый статус в QA-статусах набора правил."""
     return issue_type != "Sub-task" and effective_target in qa_statuses
 
 

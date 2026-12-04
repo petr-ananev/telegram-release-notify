@@ -3,7 +3,7 @@ import sys
 
 from core.config import load_config
 from core.tickets import extract_jira_tickets
-from core import jira_client
+from core import jira_client, rules
 from core import gitlab_client
 from core.telegram import build_message, send_telegram
 
@@ -63,9 +63,14 @@ def main() -> None:
 
     print("\nChanging issue statuses...")
     workflow_matrix = jira_client.load_workflow_matrix()
+    raws = [issue.raw for issue in issues]
+    siblings = jira_client.load_siblings(jira, raws, log=print) if rules.needs_siblings(cfg.rules) else {}
     for issue in issues:
-        jira_client.change_issue_status(jira, issue, workflow_matrix,
-                                        jira_client.target_status_for(issue))
+        res = rules.resolve(cfg.rules, issue.raw, siblings.get(rules.parent_key(issue.raw)))
+        if res.target is None:
+            print(f"{issue.key}: статус не меняется (правило «{res.rule}»)")
+            continue
+        jira_client.change_issue_status(jira, issue, workflow_matrix, res.target)
 
     print("\nChanging assignees...")
     for issue in issues:
