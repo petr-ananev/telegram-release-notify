@@ -39,3 +39,16 @@ def test_build_icns_writes_retina_sizes(tmp_path):
 def test_build_icns_rejects_wrong_canvas(tmp_path):
     with pytest.raises(ValueError):
         make_icons.build_icns(_solid(512, (0, 0, 0)), tmp_path / "x.icns")
+
+
+def test_committed_ico_has_all_sizes():
+    sizes = Image.open(make_icons.ICON_DIR / "icon.ico").info["sizes"]
+    assert sorted(sizes) == [(s, s) for s in make_icons.ICO_SIZES]
+
+
+def test_committed_icns_has_1024():
+    assert (512, 512, 2) in Image.open(make_icons.ICON_DIR / "icon.icns").info["sizes"]
+
+
+def test_favicon_has_16_and_32():
+    assert sorted(Image.open(make_icons.FAVICON).info["sizes"]) == [(16, 16), (32, 32)]
