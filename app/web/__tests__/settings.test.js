@@ -17,13 +17,14 @@ const type = (id, value) => {
     $(id).dispatchEvent(new Event('input', { bubbles: true }));
 };
 const chipNames = () => [...document.querySelectorAll('#testers-chips .chip-user')].map((c) => c.dataset.login);
+const leadChip = () => [...document.querySelectorAll('#lead-chip .chip-user')].map((c) => c.dataset.login);
 const navDirty = (screen) => document.querySelector(`.nav-item[data-screen="${screen}"]`).classList.contains('dirty');
 
 describe('settings form', () => {
     it('fills inputs and tester chips', () => {
         settings.init(S());
         expect($('s-bot-token').value).toBe('tok');
-        expect($('s-lead').value).toBe('petrov');
+        expect(leadChip()).toEqual(['petrov']);
         expect(chipNames()).toEqual(['ivanova']);
         expect(settings.collectForm()).toMatchObject({ chat_id: '1', qa_testers: ['ivanova'], qa_lead: 'petrov' });
     });
@@ -41,6 +42,53 @@ describe('settings form', () => {
         document.querySelector('#testers-chips .chip-x').click();
         expect(chipNames()).toEqual([]);
         expect(navDirty('team')).toBe(true);
+    });
+
+    it('shows QA lead as a chip and hides its input', () => {
+        settings.init(S());
+        expect(leadChip()).toEqual(['petrov']);
+        expect($('s-lead').hidden).toBe(true);
+    });
+
+    it('✕ on the lead chip clears it and reveals the input', () => {
+        settings.init(S());
+        document.querySelector('#lead-chip .chip-x').click();
+        expect(leadChip()).toEqual([]);
+        expect($('s-lead').hidden).toBe(false);
+        expect(settings.collectForm().qa_lead).toBe('');
+        expect(navDirty('team')).toBe(true);
+    });
+
+    it('sets the lead on Enter and on blur', () => {
+        settings.init({ ...S(), qa_lead: '' });
+        expect($('s-lead').hidden).toBe(false);
+        $('s-lead').value = '  ivanov ';
+        $('s-lead').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        expect(leadChip()).toEqual(['ivanov']);
+        expect($('s-lead').hidden).toBe(true);
+        expect($('s-lead').value).toBe('');
+        expect(settings.collectForm().qa_lead).toBe('ivanov');
+
+        document.querySelector('#lead-chip .chip-x').click();
+        $('s-lead').value = 'sidorov';
+        $('s-lead').dispatchEvent(new Event('blur'));
+        expect(leadChip()).toEqual(['sidorov']);
+    });
+
+    it('ignores an empty lead entry', () => {
+        settings.init({ ...S(), qa_lead: '' });
+        $('s-lead').value = '   ';
+        $('s-lead').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        expect(leadChip()).toEqual([]);
+        expect(settings.collectForm().qa_lead).toBe('');
+    });
+
+    it('cancel restores the lead chip', () => {
+        settings.init(S());
+        document.querySelector('#lead-chip .chip-x').click();
+        document.querySelector('[data-action="settings-cancel"]').click();
+        expect(leadChip()).toEqual(['petrov']);
+        expect($('s-lead').hidden).toBe(true);
     });
 
     it('marks both settings screens dirty and cancel reverts', () => {

@@ -404,8 +404,11 @@
     width: 280px;
     margin-bottom: 14px;
 }
-.lead-fld {
-    max-width: 420px;
+.lead-h {
+    margin-top: 8px;
+}
+#s-lead {
+    margin-top: 10px;
 }
 
 /* ── 05 Оформление ── */

@@ -11,7 +11,6 @@ const FIELDS = {
     gitlab_host: 's-gitlab-host',
     gitlab_token: 's-gitlab-token',
     gitlab_project: 's-gitlab-project',
-    qa_lead: 's-lead',
 };
 const SECRETS = new Set(['jira_password', 'gitlab_token']);
 const REQUIRED = {
@@ -34,13 +33,16 @@ const LABELS = { off: 'не настроено', unknown: 'не проверен
 
 const checks = { telegram: null, jira: null, gitlab: null };
 let testers = [];
+let lead = '';
 let saved = null;
 const gen = { telegram: 0, jira: 0, gitlab: 0 };
 
 export function fillForm(s) {
     for (const [key, id] of Object.entries(FIELDS)) $(id).value = s[key] ?? '';
     testers = [...(s.qa_testers || [])];
+    lead = s.qa_lead || '';
     renderChips();
+    renderLead();
 }
 
 export function collectForm() {
@@ -48,6 +50,7 @@ export function collectForm() {
     for (const [key, id] of Object.entries(FIELDS)) {
         out[key] = SECRETS.has(key) ? $(id).value : $(id).value.trim();
     }
+    out.qa_lead = lead;
     out.qa_testers = [...testers];
     return out;
 }
@@ -84,14 +87,12 @@ export function renderDirty() {
         .forEach((n) => n.classList.toggle('dirty', dirty));
 }
 
+const chipHtml = (login, i = 0) =>
+    `<span class="chip-user" data-login="${esc(login)}"><span class="av">${esc(initials(login))}</span>${esc(login)}` +
+    `<button type="button" class="chip-x" data-i="${i}">✕</button></span>`;
+
 function renderChips() {
-    $('testers-chips').innerHTML = testers
-        .map(
-            (t, i) =>
-                `<span class="chip-user" data-login="${esc(t)}"><span class="av">${esc(initials(t))}</span>${esc(t)}` +
-                `<button type="button" class="chip-x" data-i="${i}">✕</button></span>`,
-        )
-        .join('');
+    $('testers-chips').innerHTML = testers.map(chipHtml).join('');
     $('testers-chips')
         .querySelectorAll('.chip-x')
         .forEach(
@@ -102,6 +103,30 @@ function renderChips() {
                     renderDirty();
                 }),
         );
+}
+
+// QA-лид — один чип; поле ввода видно, только пока лид не задан.
+function renderLead() {
+    $('lead-chip').innerHTML = lead ? chipHtml(lead) : '';
+    $('lead-chip').hidden = !lead;
+    $('s-lead').hidden = !!lead;
+    const x = $('lead-chip').querySelector('.chip-x');
+    if (x) {
+        x.onclick = () => {
+            lead = '';
+            renderLead();
+            renderDirty();
+            $('s-lead').focus();
+        };
+    }
+}
+
+export function setLead(raw) {
+    const login = raw.split(',')[0].trim();
+    if (!login) return;
+    lead = login;
+    renderLead();
+    renderDirty();
 }
 
 export function addTesters(raw) {
@@ -191,6 +216,17 @@ export function init(settings) {
             addTesters(e.target.value);
             e.target.value = '';
         }
+    };
+    $('s-lead').onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault();
+            setLead(e.target.value);
+            e.target.value = '';
+        }
+    };
+    $('s-lead').onblur = (e) => {
+        if (e.target.value.trim()) setLead(e.target.value);
+        e.target.value = '';
     };
     document.querySelectorAll('.eye').forEach(
         (b) =>
