@@ -52,3 +52,9 @@ def test_committed_icns_has_1024():
 
 def test_favicon_has_16_and_32():
     assert sorted(Image.open(make_icons.FAVICON).info["sizes"]) == [(16, 16), (32, 32)]
+
+
+def test_build_spec_uses_icons():
+    spec = (make_icons.ROOT / "build.spec").read_text(encoding="utf-8")
+    assert "assets/icon/icon.ico" in spec
+    assert "assets/icon/icon.icns" in spec

@@ -3,6 +3,10 @@ import sys
 
 IS_MACOS = sys.platform == "darwin"
 
+# Иконка генерируется tools/make_icons.py; на macOS и EXE получает .icns,
+# чтобы PyInstaller не конвертировал .ico.
+ICON = 'assets/icon/icon.icns' if IS_MACOS else 'assets/icon/icon.ico'
+
 # pywebview выбирает бэкенд по платформе; PyInstaller не видит этот динамический
 # импорт, поэтому нужный бэкенд перечисляем явно.
 hiddenimports = (
@@ -30,6 +34,7 @@ exe = EXE(
     a.datas,
     [],
     name='ReleaseNotify',
+    icon=ICON,
     console=False,
     upx=True,
 )
@@ -38,7 +43,7 @@ if IS_MACOS:
     app = BUNDLE(
         exe,
         name='ReleaseNotify.app',
-        icon=None,
+        icon=ICON,
         bundle_identifier='com.release-notify.app',
         info_plist={
             'NSHighResolutionCapable': True,

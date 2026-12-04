@@ -27,6 +27,10 @@ def main() -> None:
         if sys.platform == "win32":
             api._hwnd = window.native.Handle.ToInt32()
             apply_titlebar(api._hwnd, is_dark(theme))
+            if not getattr(sys, "frozen", False):
+                # Из исходников окно получило бы иконку python.exe; в .exe она уже своя.
+                from System.Drawing import Icon
+                window.native.Icon = Icon(str(resource_path("assets/icon/icon.ico")))
 
     window.events.before_show += on_before_show
     webview.start()
