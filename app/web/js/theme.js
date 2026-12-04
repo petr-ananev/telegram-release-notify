@@ -13,8 +13,11 @@ export function resolveTheme(choice) {
 
 export function applyTheme(choice) {
     current = choice;
-    document.documentElement.dataset.theme = resolveTheme(choice);
+    const resolved = resolveTheme(choice);
+    document.documentElement.dataset.theme = resolved;
     document.querySelectorAll('[data-theme-choice]').forEach((b) => b.classList.toggle('on', b.dataset.themeChoice === choice));
+    // нативный заголовок окна (Windows) — best-effort
+    api.set_window_theme(resolved).catch((e) => console.error('set_window_theme failed', e));
 }
 
 export async function setTheme(choice) {

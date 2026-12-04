@@ -6,6 +6,7 @@ const API_METHODS = [
     'get_settings',
     'save_settings',
     'set_ui_prefs',
+    'set_window_theme',
     'get_rules',
     'test_telegram',
     'test_jira',

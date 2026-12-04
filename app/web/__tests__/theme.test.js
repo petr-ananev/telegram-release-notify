@@ -24,6 +24,7 @@ describe('theme', () => {
         __media.dark = true;
         fireMediaChange();
         expect(themeAttr()).toBe('dark');
+        expect(mockApi.set_window_theme).toHaveBeenLastCalledWith('dark');
         applyTheme('light');
         fireMediaChange();
         expect(themeAttr()).toBe('light');
@@ -33,6 +34,14 @@ describe('theme', () => {
         applyTheme('dark');
         const on = [...document.querySelectorAll('[data-theme-choice].on')].map((b) => b.dataset.themeChoice);
         expect(on).toEqual(['dark', 'dark']);
+    });
+
+    it('paints the native title bar with the resolved theme', () => {
+        __media.dark = true;
+        applyTheme('system');
+        expect(mockApi.set_window_theme).toHaveBeenLastCalledWith('dark');
+        applyTheme('light');
+        expect(mockApi.set_window_theme).toHaveBeenLastCalledWith('light');
     });
 
     it('setTheme persists via set_ui_prefs', async () => {
@@ -49,6 +58,17 @@ describe('theme', () => {
 });
 
 describe('theme robustness', () => {
+    it('title bar failure does not break applyTheme', async () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockApi.set_window_theme.mockRejectedValue(new Error('x'));
+        expect(() => applyTheme('dark')).not.toThrow();
+        expect(themeAttr()).toBe('dark');
+        await new Promise((r) => setTimeout(r));
+        expect(spy).toHaveBeenCalled();
+        spy.mockRestore();
+    });
+
+
     it('setTheme survives persist failure and still applies', async () => {
         const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
         mockApi.set_ui_prefs.mockRejectedValue(new Error('x'));

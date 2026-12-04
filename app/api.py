@@ -6,6 +6,7 @@ from core import gitlab_client, jira_client
 from core.config import INPUT_MODES, THEMES, Config, load_config, update_settings
 from core.telegram import build_message, send_telegram
 from core.tickets import extract_jira_tickets
+from core.ui_theme import apply_titlebar
 
 # Поля, которые пишет экран настроек (03 Подключения + 04 Команда QA).
 SETTINGS_FIELDS = (
@@ -20,6 +21,7 @@ class Api:
     def __init__(self):
         # underscore-имена: pywebview не рефлексит приватные атрибуты js_api
         self._window = None         # проставляется в main.py после create_window
+        self._hwnd = None           # HWND окна (только Windows), проставляется в main.py на before_show
         self._jira = None
         self._issues = {}           # key -> Issue
         self._targets = {}          # key -> (target, skip_reason)
@@ -89,6 +91,12 @@ class Api:
         if patch:
             update_settings(patch)
         return {"ok": True}
+
+    def set_window_theme(self, theme: str) -> dict:
+        """Красит нативный заголовок окна под эффективную тему (`dark`/`light`)."""
+        if theme not in ("dark", "light"):
+            return {"ok": False}
+        return {"ok": apply_titlebar(self._hwnd, theme == "dark")}
 
     def get_rules(self) -> dict:
         return jira_client.default_rules()

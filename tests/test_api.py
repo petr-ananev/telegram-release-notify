@@ -262,3 +262,20 @@ def test_explicit_override_on_auto_skipped_ticket_transitions(api, monkeypatch):
                         lambda j, i, m, t, log=None: (targets.append(t), TransitionResult(True, 1))[1])
     api.execute(["T-1"], "QA", "1", "1", {"T-1": "Review"})
     assert targets == ["Review"]
+
+
+def test_set_window_theme_paints_titlebar(api, monkeypatch):
+    calls = []
+    monkeypatch.setattr(api_mod, "apply_titlebar", lambda hwnd, dark: (calls.append((hwnd, dark)), True)[1])
+    api._hwnd = 42
+    assert api.set_window_theme("dark") == {"ok": True}
+    assert api.set_window_theme("light") == {"ok": True}
+    assert calls == [(42, True), (42, False)]
+
+
+def test_set_window_theme_rejects_unknown(api, monkeypatch):
+    calls = []
+    monkeypatch.setattr(api_mod, "apply_titlebar", lambda hwnd, dark: calls.append(1))
+    assert api.set_window_theme("system") == {"ok": False}
+    assert api.set_window_theme(None) == {"ok": False}
+    assert calls == []
