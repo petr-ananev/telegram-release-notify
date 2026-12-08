@@ -10,7 +10,7 @@
 
 Выполняйте команды из корня репозитория. В CI используются Python 3.12 и Node.js 20.
 
-- `python -m pip install -r requirements-dev.txt` устанавливает зависимости приложения, pytest и PyInstaller.
+- `python -m pip install -r requirements-dev.txt` устанавливает зависимости приложения, pytest, PyInstaller и Pillow (для тестов иконок и `tools/make_icons.py`).
 - `npm ci` устанавливает инструменты фронтенда по `package-lock.json`.
 - `python -m app.main` запускает настольное приложение. Команда `python release_notify.py --help` показывает параметры CLI.
 - `python -m PyInstaller build.spec --noconfirm` собирает приложение в `dist/`. Запускайте сборку на целевой ОС.
