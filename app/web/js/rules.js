@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { closeRulePopover, openCondition, openFieldPicker, openList } from './rule-popover.js';
 import { clone, condParts, move, newCondition, newRule, same, targetText } from './rules-model.js';
+import { keepsTarget } from './state.js';
 import { $, esc } from './util.js';
 
 // Экран «02 Правила»: конструктор «если все условия → статус».
@@ -92,8 +93,10 @@ function showBanner(text, source = 'action') {
 }
 
 // ── превью ──
+const previewTarget = (row) => (keepsTarget(row.skip_reason) ? row.target : null);
+
 function pillClass(row) {
-    if (row.target === null || row.skip_reason) return 'skip';
+    if (previewTarget(row) === null) return 'skip';
     if (row.target === 'Closed') return 'cl';
     return row.type === 'Bug' ? 'bug' : '';
 }
@@ -111,7 +114,7 @@ function renderPreview(rows) {
             .map((r) => {
                 const meta = [r.components.join(', '), r.order].filter(Boolean).join(' · ');
                 const rule = r.rule === 'по умолчанию' ? 'иначе' : r.rule;
-                const target = r.target === null || r.skip_reason ? 'не менять' : r.target;
+                const target = previewTarget(r) ?? 'не менять';
                 return (
                     `<div class="pv-row" data-key="${esc(r.key)}"><span class="k">${esc(r.key)}</span><span>${esc(r.type)}</span>` +
                     `<span class="pv-meta">${esc(meta)}</span><span class="pv-rule">${esc(rule)}</span>` +

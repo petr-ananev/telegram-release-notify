@@ -169,6 +169,24 @@ describe('rules screen', () => {
         expect(row.textContent).toContain('Лишние BE/FE');
     });
 
+    it('preview shows the target for tickets already there, «не менять» for other skips', async () => {
+        vi.useFakeTimers();
+        mockApi.get_rules.mockResolvedValue(DATA());
+        mockApi.preview_rules.mockResolvedValue({
+            rows: [
+                { key: 'DEV-1', type: 'Bug', components: [], order: '', rule: 'Баги', target: 'Testing', skip_reason: 'already' },
+                { key: 'DEV-2', type: 'Bug', components: [], order: '', rule: 'Баги', target: 'Testing', skip_reason: 'no_path' },
+            ],
+        });
+        await rules.init();
+        await vi.advanceTimersByTimeAsync(0);
+        const pillOf = (key) => document.querySelector(`#rules-preview .pv-row[data-key="${key}"] .pill-b`);
+        expect(pillOf('DEV-1').textContent).toBe('Testing');
+        expect(pillOf('DEV-1').classList.contains('skip')).toBe(false);
+        expect(pillOf('DEV-2').textContent).toBe('не менять');
+        expect(pillOf('DEV-2').classList.contains('skip')).toBe(true);
+    });
+
     it('preview without a search shows a hint; preview errors go to the banner', async () => {
         await boot();
         await flush();

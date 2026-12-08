@@ -181,14 +181,12 @@ def assign_qa(issue: Issue, qa_testers: list[str], qa_lead: str,
 
 def change_assignee(issue: Issue, qa_testers: list[str], qa_lead: str,
                     log: Log = print) -> bool:
-    if issue.fields.issuetype.name == "Sub-task":
-        return True
     return assign_qa(issue, qa_testers, qa_lead, log).ok
 
 
-def should_assign(issue_type: str, effective_target: str, qa_statuses) -> bool:
-    """Переназначать на QA: не Sub-task и итоговый статус в QA-статусах набора правил."""
-    return issue_type != "Sub-task" and effective_target in qa_statuses
+def should_assign(effective_target: str | None, qa_statuses) -> bool:
+    """Переназначать на QA: итоговый статус тикета (любого типа) в QA-статусах набора правил."""
+    return effective_target in qa_statuses
 
 
 # ── конструктор правил: данные JIRA ──
@@ -199,15 +197,15 @@ def all_statuses(workflow_matrix: dict) -> list[str]:
 
 
 def subtask_siblings(jira: JIRA, parent_key: str) -> list[dict]:
-    """Все сабтаски родителя: [{key, created, components}] (постранично)."""
+    """Все сабтаски родителя: [{key, created, summary}] (постранично)."""
     jql = f"parent = {parent_key} ORDER BY created ASC, key ASC"
     out, start, page = [], 0, 100
     while True:
-        batch = jira.search_issues(jql, startAt=start, maxResults=page, fields="components,created")
+        batch = jira.search_issues(jql, startAt=start, maxResults=page, fields="summary,created")
         for issue in batch:
             fields = issue.raw.get("fields", {})
             out.append({"key": issue.raw.get("key"), "created": fields.get("created"),
-                        "components": [c.get("name") for c in fields.get("components") or []]})
+                        "summary": fields.get("summary")})
         if len(batch) < page:
             return out
         start += page
@@ -259,10 +257,12 @@ def field_kind(schema: dict | None) -> tuple[str, bool]:
 
 
 def base_catalog(workflow_matrix: dict) -> list[dict]:
-    """Частые поля + вычисляемое «Порядок сабтаски»; доступны и без JIRA."""
+    """Частые поля + вычисляемые «Префикс названия» и «Порядок сабтаски»; доступны и без JIRA."""
     values = {"issuetype": sorted(workflow_matrix), "status": all_statuses(workflow_matrix)}
     items = [{"id": fid, "name": name, "kind": "list", "multi": fid in ("components", "labels", "fixVersions"),
               "values": values.get(fid), "group": "frequent"} for fid, name in FREQUENT_FIELDS]
+    items.append({"id": "@summary_prefix", "name": "Префикс названия", "kind": "list", "multi": False,
+                  "values": None, "group": "computed"})
     items.append({"id": "@subtask_order", "name": "Порядок сабтаски", "kind": "computed", "multi": False,
                   "values": ["first", "not_first"], "group": "computed"})
     return items

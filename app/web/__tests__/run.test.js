@@ -142,17 +142,30 @@ describe('find', () => {
 
 describe('rows', () => {
     it('auto-skip shows «не менять» with the reason', async () => {
-        await load([T({ status: 'Testing', skip_reason: 'already' })]);
+        await load([T({ skip_reason: 'no_path' })]);
         expect(pill('DEV-1').textContent).toBe('не менять');
-        expect(why('DEV-1')).toBe('уже в Testing');
+        expect(why('DEV-1')).toBe('нет пути в Testing');
         expect(row('DEV-1').querySelector('.av.none')).not.toBeNull();
     });
 
-    it('avatar follows the effective target', async () => {
-        await load([T(), T({ key: 'DEV-2', assignee: '' }), T({ key: 'DEV-3', type: 'Sub-task', assignee: '' })]);
+    it('a ticket already in its QA target keeps the target and still goes to QA', async () => {
+        await load([T({ status: 'Testing', skip_reason: 'already' })]);
+        expect(pill('DEV-1').textContent).toBe('Testing');
+        expect(why('DEV-1')).toBe('уже в Testing');
+        expect(row('DEV-1').querySelector('.av').textContent).toBe('IV');
+    });
+
+    it('avatar follows the effective target, for sub-tasks too', async () => {
+        await load([
+            T(),
+            T({ key: 'DEV-2', assignee: '' }),
+            T({ key: 'DEV-3', type: 'Sub-task', assignee: 'petrov' }),
+            T({ key: 'DEV-4', type: 'Sub-task', target: 'Closed', assignee: 'petrov' }),
+        ]);
         expect(row('DEV-1').querySelector('.av').textContent).toBe('IV');
         expect(row('DEV-2').querySelector('.av.warn')).not.toBeNull();
-        expect(row('DEV-3').querySelector('.av.none')).not.toBeNull();
+        expect(row('DEV-3').querySelector('.av').textContent).toBe('PE');
+        expect(row('DEV-4').querySelector('.av.none')).not.toBeNull();
     });
 
     it('unchecking a ticket updates the execute button', async () => {

@@ -4,9 +4,11 @@ import { defaultTarget, effectiveTarget, isManual, manualOverrides, setOverride,
 const ticket = (over = {}) => ({ key: 'T-1', target: 'Testing', skipReason: null, selected: true, override: undefined, ...over });
 
 describe('state helpers', () => {
-    it('defaultTarget is null for auto-skip', () => {
+    it('defaultTarget is null for auto-skip, but keeps the target when already there', () => {
         expect(defaultTarget(ticket())).toBe('Testing');
-        expect(defaultTarget(ticket({ skipReason: 'already' }))).toBeNull();
+        expect(defaultTarget(ticket({ skipReason: 'already' }))).toBe('Testing');
+        expect(defaultTarget(ticket({ skipReason: 'no_path' }))).toBeNull();
+        expect(defaultTarget(ticket({ target: null, skipReason: 'rule_keep' }))).toBeNull();
     });
     it('effectiveTarget prefers override, including null', () => {
         expect(effectiveTarget(ticket({ override: 'Review' }))).toBe('Review');

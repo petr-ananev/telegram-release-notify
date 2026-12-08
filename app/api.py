@@ -309,8 +309,7 @@ class Api:
             status = issue.fields.status.name
             target, rule, reason = self._resolve(cfg.rules, matrix, issue)
             self._targets[issue.key] = (target, reason)
-            assignee = "" if issue_type == "Sub-task" else (
-                jira_client.pick_assignee(issue, cfg.qa_testers, cfg.qa_lead) or "")
+            assignee = jira_client.pick_assignee(issue, cfg.qa_testers, cfg.qa_lead) or ""
             rows.append({
                 "key": issue.key,
                 "summary": issue.fields.summary,
@@ -375,7 +374,8 @@ class Api:
         if key in overrides:
             return overrides[key]
         target, reason = self._targets.get(key, (None, None))
-        return None if reason else target
+        # «уже в целевом статусе» — переходов нет, но исполнитель по-прежнему меняется
+        return target if reason in (None, "already") else None
 
     def _process(self, cfg, matrix: dict, key: str, effective) -> dict:
         result = {"key": key, "ok": False, "skipped": False, "steps": 0,
@@ -390,8 +390,7 @@ class Api:
             return result
         tr = jira_client.transition_to(self._jira, issue, matrix, effective, log=self._log)
         result.update(ok=tr.ok, steps=tr.steps, detail=tr.error)
-        if tr.ok and jira_client.should_assign(issue.fields.issuetype.name, effective,
-                                               cfg.rules["qa_statuses"]):
+        if tr.ok and jira_client.should_assign(effective, cfg.rules["qa_statuses"]):
             ar = jira_client.assign_qa(issue, cfg.qa_testers, cfg.qa_lead, log=self._log)
             result["assignee"] = ar.assignee
             if not ar.ok:

@@ -61,7 +61,7 @@ def main() -> None:
         print("No issues found.")
         return
 
-    print("\nChanging issue statuses...")
+    print("\nChanging issue statuses and assignees...")
     workflow_matrix = jira_client.load_workflow_matrix()
     raws = [issue.raw for issue in issues]
     siblings = jira_client.load_siblings(jira, raws, log=print) if rules.needs_siblings(cfg.rules) else {}
@@ -70,11 +70,9 @@ def main() -> None:
         if res.target is None:
             print(f"{issue.key}: статус не меняется (правило «{res.rule}»)")
             continue
-        jira_client.change_issue_status(jira, issue, workflow_matrix, res.target)
-
-    print("\nChanging assignees...")
-    for issue in issues:
-        jira_client.change_assignee(issue, cfg.qa_testers, cfg.qa_lead)
+        moved = jira_client.change_issue_status(jira, issue, workflow_matrix, res.target)
+        if moved and jira_client.should_assign(res.target, cfg.rules["qa_statuses"]):
+            jira_client.change_assignee(issue, cfg.qa_testers, cfg.qa_lead)
 
     print("\nBuilding Telegram message...")
     message = build_message(cfg.jira_host, args.environment, args.release, args.rc,

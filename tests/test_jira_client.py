@@ -73,18 +73,23 @@ def test_change_assignee_empty_lead_logs_config_warning():
 
 
 def test_subtask_closes_without_testing_or_reassignment():
-    issue = _issue_with_reporter("tester1")
-    issue.fields.issuetype.name = "Sub-task"
     raw = {"key": "X", "fields": {"issuetype": {"name": "Sub-task", "subtask": True}, "components": []}}
-    target = rules.resolve(rules.default_ruleset(), raw).target
+    ruleset = rules.default_ruleset()
+    target = rules.resolve(ruleset, raw).target
     assert target == "Closed"
     matrix = load_workflow_matrix()
     for status in matrix["Sub-task"]:
         path = find_path_to_target(matrix, "Sub-task", status, target)
         assert path[-1] == "Closed"
         assert "Testing" not in path[1:]
+    assert should_assign(target, ruleset["qa_statuses"]) is False
+
+
+def test_change_assignee_assigns_subtask():
+    issue = _issue_with_reporter("someone")
+    issue.fields.issuetype.name = "Sub-task"
     assert change_assignee(issue, ["tester1"], "lead")
-    issue.update.assert_not_called()
+    issue.update.assert_called_once_with(assignee={"name": "lead"})
 
 
 WF = {
@@ -239,19 +244,19 @@ WF2 = {
 }
 
 
-def test_should_assign_with_custom_qa_statuses():
-    assert jc.should_assign("Task", "Review", qa_statuses=["Review"]) is True
-    assert jc.should_assign("Task", "Testing", qa_statuses=["Review"]) is False
-    assert jc.should_assign("Sub-task", "Review", qa_statuses=["Review"]) is False
+def test_should_assign_follows_final_status_only():
+    # тип задачи не важен: сабтаска в QA-статусе тоже уходит тестировщику
+    assert jc.should_assign("Review", qa_statuses=["Review"]) is True
+    assert jc.should_assign("Testing", qa_statuses=["Review"]) is False
+    assert jc.should_assign(None, qa_statuses=["Review"]) is False
 
 
 def test_all_statuses_sorted_unique():
     assert jc.all_statuses(WF2) == ["Closed", "Open", "Review", "Testing"]
 
 
-def _found(key, created, *components):
-    return SimpleNamespace(raw={"key": key, "fields": {
-        "created": created, "components": [{"name": c} for c in components]}})
+def _found(key, created, summary):
+    return SimpleNamespace(raw={"key": key, "fields": {"created": created, "summary": summary}})
 
 
 def test_subtask_siblings_paginates_and_maps():
@@ -260,15 +265,15 @@ def test_subtask_siblings_paginates_and_maps():
     def search(jql, startAt=0, maxResults=50, fields=None):
         calls.append((jql, startAt, maxResults, fields))
         if startAt == 0:
-            return [_found(f"DEV-{i}", "2026-11-01T10:00:00.000+0300", "BE") for i in range(100)]
-        return [_found("DEV-100", "2026-11-02T10:00:00.000+0300", "FE")]
+            return [_found(f"DEV-{i}", "2026-11-01T10:00:00.000+0300", "BE - x") for i in range(100)]
+        return [_found("DEV-100", "2026-11-02T10:00:00.000+0300", "FE - y")]
 
     jira = SimpleNamespace(search_issues=search)
     out = jc.subtask_siblings(jira, "DEV-1")
     assert len(out) == 101
-    assert out[-1] == {"key": "DEV-100", "created": "2026-11-02T10:00:00.000+0300", "components": ["FE"]}
+    assert out[-1] == {"key": "DEV-100", "created": "2026-11-02T10:00:00.000+0300", "summary": "FE - y"}
     assert calls[0][0] == "parent = DEV-1 ORDER BY created ASC, key ASC"
-    assert calls[0][3] == "components,created"
+    assert calls[0][3] == "summary,created"
     assert [c[1] for c in calls] == [0, 100]
 
 
@@ -318,12 +323,15 @@ def test_base_catalog():
     cat = jc.base_catalog(WF2)
     ids = [f["id"] for f in cat]
     assert ids == ["issuetype", "components", "status", "labels", "priority", "fixVersions", "reporter",
-                   "@subtask_order"]
+                   "@summary_prefix", "@subtask_order"]
     by = {f["id"]: f for f in cat}
     assert by["issuetype"]["values"] == ["Sub-task", "Task"]
     assert by["status"]["values"] == jc.all_statuses(WF2)
     assert by["labels"]["values"] is None and by["reporter"]["values"] is None
     assert by["@subtask_order"]["kind"] == "computed"
+    # префикс вводится руками (BE, FE, …), операторы — как у списка
+    assert by["@summary_prefix"]["kind"] == "list" and by["@summary_prefix"]["values"] is None
+    assert by["@summary_prefix"]["group"] == "computed"
     assert {f["group"] for f in cat} == {"frequent", "computed"}
 
 

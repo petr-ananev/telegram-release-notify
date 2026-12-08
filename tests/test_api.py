@@ -131,6 +131,18 @@ def test_parse_and_fetch_enriches_tickets(api, monkeypatch):
     assert api._targets["DEV-1"] == ("Testing", None)
 
 
+def test_parse_and_fetch_predicts_qa_assignee_for_subtask(api, monkeypatch):
+    issue = _issue("DEV-3", type_name="Sub-task", status="Open", parent="DEV-9")
+    issue.fields.reporter.name = "dev"
+    issue.fields.components = []
+    monkeypatch.setattr(api_mod.jira_client, "connect", lambda cfg: MagicMock())
+    monkeypatch.setattr(api_mod.jira_client, "find_issues",
+                        lambda jira, tickets, log=None: ([issue], {}))
+    monkeypatch.setattr(api_mod.jira_client, "load_siblings", lambda jira, raws, log=None: {})
+    t = api.parse_and_fetch("x(DEV-3)")["tickets"][0]
+    assert t["assignee"] == "lead"
+
+
 def test_parse_and_fetch_unknown_type_is_auto_skipped(api, monkeypatch):
     issue = _issue("DEV-2", type_name="Bug", status="DEV Ready For Testing")
     issue.fields.components = []
@@ -176,11 +188,56 @@ def test_execute_override_none_skips_status_and_assignee(api, monkeypatch):
 
 
 def test_execute_auto_skip_without_override(api, monkeypatch):
-    api._issues = {"T-1": _issue("T-1", status="Testing")}
-    api._targets = {"T-1": ("Testing", "already")}
+    api._issues = {"T-1": _issue("T-1", status="Open")}
+    api._targets = {"T-1": ("Testing", "no_path")}
     monkeypatch.setattr(api_mod.jira_client, "transition_to", _no_call)
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa", _no_call)
     res = api.execute(["T-1"], "QA", "1", "1")
     assert res["results"][0]["skipped"] is True
+
+
+def test_execute_rule_keep_skips_status_and_assignee(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1", status="Testing")}
+    api._targets = {"T-1": (None, "rule_keep")}
+    monkeypatch.setattr(api_mod.jira_client, "transition_to", _no_call)
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa", _no_call)
+    res = api.execute(["T-1"], "QA", "1", "1")
+    assert res["results"][0]["skipped"] is True
+
+
+def _record_assign(assigned, who="t1"):
+    return lambda issue, testers, lead, log=None: (assigned.append(issue.key), AssignResult(True, who))[1]
+
+
+def test_execute_already_in_qa_status_still_assigns(api, monkeypatch):
+    # тикет уже в целевом QA-статусе: переходов нет, но исполнитель меняется на QA
+    api._issues = {"T-1": _issue("T-1", status="Testing")}
+    api._targets = {"T-1": ("Testing", "already")}
+    assigned = []
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa", _record_assign(assigned))
+    r = api.execute(["T-1"], "QA", "1", "1")["results"][0]
+    assert assigned == ["T-1"]
+    assert r == {"key": "T-1", "ok": True, "skipped": False, "steps": 0,
+                 "assignee": "t1", "detail": ""}
+
+
+def test_execute_already_in_non_qa_status_keeps_assignee(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1", status="Closed")}
+    api._targets = {"T-1": ("Closed", "already")}
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa", _no_call)
+    r = api.execute(["T-1"], "QA", "1", "1")["results"][0]
+    assert r["ok"] is True and r["steps"] == 0 and r["assignee"] is None
+
+
+def test_execute_subtask_moved_to_qa_status_assigns(api, monkeypatch):
+    api._issues = {"T-1": _issue("T-1", type_name="Sub-task")}
+    api._targets = {"T-1": ("Testing", None)}
+    monkeypatch.setattr(api_mod.jira_client, "transition_to",
+                        lambda *a, **k: TransitionResult(True, 2))
+    assigned = []
+    monkeypatch.setattr(api_mod.jira_client, "assign_qa", _record_assign(assigned, "lead"))
+    r = api.execute(["T-1"], "QA", "1", "1")["results"][0]
+    assert assigned == ["T-1"] and r["assignee"] == "lead"
 
 
 def test_execute_override_non_qa_status_does_not_assign(api, monkeypatch):
@@ -208,7 +265,7 @@ def test_execute_assign_failure_marks_result(api, monkeypatch):
 
 def test_execute_reports_progress(api, monkeypatch):
     api._issues = {"T-1": _issue("T-1")}
-    api._targets = {"T-1": ("Testing", "already")}
+    api._targets = {"T-1": (None, "rule_keep")}
     api._window = MagicMock()
     api.execute(["T-1"], "QA", "1", "1")
     calls = [c.args[0] for c in api._window.evaluate_js.call_args_list]
@@ -242,7 +299,7 @@ def test_resend_returns_message(api, sent):
 
 def test_js_failure_does_not_abort_execute(api, sent):
     api._issues = {"T-1": _issue("T-1"), "T-2": _issue("T-2")}
-    api._targets = {"T-1": ("Testing", "already"), "T-2": ("Testing", "already")}
+    api._targets = {"T-1": (None, "rule_keep"), "T-2": (None, "rule_keep")}
     api._window = MagicMock()
     api._window.evaluate_js.side_effect = Exception("boom")
     res = api.execute(["T-1", "T-2"], "QA", "1", "1")
@@ -318,12 +375,12 @@ T1, T2 = "2026-11-01T10:00:00.000+0300", "2026-11-02T10:00:00.000+0300"
 
 
 def _two_be(monkeypatch, api, calls=None):
-    a = _issue("DEV-10", "Sub-task", "In Progress", components=[BE], parent="DEV-1", created=T1)
-    b = _issue("DEV-11", "Sub-task", "In Progress", components=[BE], parent="DEV-1", created=T2)
+    a = _issue("DEV-10", "Sub-task", "In Progress", "BE - a", components=[BE], parent="DEV-1", created=T1)
+    b = _issue("DEV-11", "Sub-task", "In Progress", "BE - b", components=[BE], parent="DEV-1", created=T2)
     monkeypatch.setattr(api_mod.jira_client, "load_workflow_matrix", lambda log=None: WF_SUB)
     monkeypatch.setattr(api_mod.jira_client, "connect", lambda cfg: MagicMock())
     monkeypatch.setattr(api_mod.jira_client, "find_issues", lambda jira, tickets, log=None: ([a, b], {}))
-    sibs = [{"key": "DEV-10", "created": T1, "components": [BE]}, {"key": "DEV-11", "created": T2, "components": [BE]}]
+    sibs = [{"key": "DEV-10", "created": T1, "summary": "BE - a"}, {"key": "DEV-11", "created": T2, "summary": "BE - b"}]
 
     def load(jira, raws, log=None):
         if calls is not None:

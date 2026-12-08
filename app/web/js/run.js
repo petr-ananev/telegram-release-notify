@@ -224,7 +224,7 @@ export function renderControls() {
 
 export function avatarHtml(t) {
     const eff = effectiveTarget(t);
-    const assigns = t.type !== 'Sub-task' && eff !== null && state.qaStatuses.includes(eff);
+    const assigns = eff !== null && state.qaStatuses.includes(eff);
     if (!assigns) return '<span class="av none" title="исполнитель не меняется"></span>';
     if (!t.assignee) return '<span class="av warn" title="некому назначить">⚠</span>';
     return `<span class="av" title="${esc(t.assignee)}">${esc(initials(t.assignee))}</span>`;

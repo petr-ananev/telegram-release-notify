@@ -23,7 +23,10 @@ export function reset() {
 }
 reset();
 
-export const defaultTarget = (t) => (t.skipReason ? null : t.target);
+// «already» — тикет уже в цели: статус не трогаем, но цель остаётся (от неё зависит назначение на QA).
+export const keepsTarget = (skipReason) => !skipReason || skipReason === 'already';
+
+export const defaultTarget = (t) => (keepsTarget(t.skipReason) ? t.target : null);
 
 export const effectiveTarget = (t) => (t.override === undefined ? defaultTarget(t) : t.override);
 

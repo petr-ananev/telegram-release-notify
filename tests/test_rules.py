@@ -21,8 +21,20 @@ def raw(key="DEV-1", type_="Task", components=(), parent=None, created="2026-11-
     return {"key": key, "fields": f}
 
 
-def sib(key, created, *components):
-    return {"key": key, "created": created, "components": list(components)}
+T1, T2, T3 = "2026-11-01T10:00:00.000+0300", "2026-11-02T10:00:00.000+0300", "2026-11-03T10:00:00.000+0300"
+
+
+def sib(key, created, summary, *components):
+    return {"key": key, "created": created, "summary": summary, "components": list(components)}
+
+
+def sub(key, summary, created, parent="DEV-1", components=()):
+    return raw(key, "Sub-task", components, parent=parent, created=created, summary=summary)
+
+
+# Сабтаски DEV-83968 как в JIRA: компонент BackEnd стоит и на AN, и на QA
+DEV_83968 = [sib("DEV-84009", T1, "AN - роль", BE), sib("DEV-84316", T2, "FE - роль", FE),
+             sib("DEV-84317", T2, "BE - роль", BE), sib("DEV-84318", T2, "QA - роль", BE)]
 
 
 def cond(field, op, *values, label=None):
@@ -88,51 +100,76 @@ def test_unknown_op_never_matches():
     assert not rules.matches(cond("summary", "regex", "x"), raw(), None)
 
 
+# ── префикс названия ──
+
+@pytest.mark.parametrize("summary, expected", [
+    ("BE - Ролевая модель", "BE"),
+    ("BE Параллельная работа", "BE"),
+    ("fe - кнопка", "FE"),
+    ("AN РП - Параллельная работа", "AN"),
+    ("[BE] fix", "BE"),
+    ("BE/FE - общее", "BE"),
+    ("1. QA - тест", "QA"),
+    ("", ""),
+    (None, ""),
+])
+def test_summary_prefix(summary, expected):
+    assert rules.summary_prefix(summary) == expected
+
+
+def test_summary_prefix_condition():
+    be_fe = cond(rules.SUMMARY_PREFIX, "in", "BE", "FE")
+    assert rules.matches(be_fe, raw(summary="BE - x"), None)
+    assert rules.matches(be_fe, raw(summary="fe x"), None)
+    assert not rules.matches(be_fe, raw(summary="QA - x"), None)
+    assert rules.matches(cond(rules.SUMMARY_PREFIX, "not_in", "BE"), raw(summary="QA - x"), None)
+    assert rules.matches(cond(rules.SUMMARY_PREFIX, "empty"), raw(summary=""), None)
+
+
 # ── порядок сабтаски ──
 
 def test_position_first_by_created():
-    me = raw("DEV-11", "Sub-task", [BE], parent="DEV-1", created="2026-11-02T10:00:00.000+0300")
-    siblings = [sib("DEV-10", "2026-11-01T10:00:00.000+0300", BE), sib("DEV-11", "2026-11-02T10:00:00.000+0300", BE)]
+    me = sub("DEV-11", "BE - b", T2)
+    siblings = [sib("DEV-10", T1, "BE - a"), sib("DEV-11", T2, "BE - b")]
     assert rules.subtask_position(me, siblings) == (2, 2)
 
 
 def test_position_equal_created_lower_key_number_wins():
-    t = "2026-11-01T10:00:00.000+0300"
-    me = raw("DEV-10", "Sub-task", [BE], parent="DEV-1", created=t)
-    siblings = [sib("DEV-9", t, BE), sib("DEV-10", t, BE)]
+    me = sub("DEV-10", "BE - b", T1)
+    siblings = [sib("DEV-9", T1, "BE - a"), sib("DEV-10", T1, "BE - b")]
     assert rules.subtask_position(me, siblings) == (2, 2)
 
 
-def test_position_counts_only_shared_components():
-    me = raw("DEV-12", "Sub-task", [BE], parent="DEV-1", created="2026-11-03T10:00:00.000+0300")
-    siblings = [sib("DEV-10", "2026-11-01T10:00:00.000+0300", FE), sib("DEV-12", "2026-11-03T10:00:00.000+0300", BE)]
-    assert rules.subtask_position(me, siblings) == (1, 1)
+def test_position_counts_only_same_summary_prefix():
+    # DEV-83968: у AN и QA тоже компонент BackEnd, но порядок считается только среди BE
+    me = sub("DEV-84317", "BE - роль", T2, components=[BE])
+    assert rules.subtask_position(me, DEV_83968) == (1, 1)
 
 
 def test_position_adds_self_when_missing_from_siblings():
-    me = raw("DEV-12", "Sub-task", [BE], parent="DEV-1", created="2026-11-03T10:00:00.000+0300")
-    assert rules.subtask_position(me, [sib("DEV-10", "2026-11-01T10:00:00.000+0300", BE)]) == (2, 2)
+    me = sub("DEV-12", "BE - c", T3)
+    assert rules.subtask_position(me, [sib("DEV-10", T1, "BE - a")]) == (2, 2)
 
 
 @pytest.mark.parametrize("issue, siblings", [
-    (raw("DEV-2", "Task", [BE]), []),                                    # не сабтаска
-    (raw("DEV-2", "Sub-task", [], parent="DEV-1"), []),                  # без компонентов
-    (raw("DEV-2", "Sub-task", [BE], parent="DEV-1"), None),              # соседи не загружены
-    (raw("DEV-2", "Sub-task", [BE]), []),                                # без родителя
+    (raw("DEV-2", "Task", summary="BE - x"), []),                        # не сабтаска
+    (sub("DEV-2", "", T1), []),                                          # без префикса
+    (sub("DEV-2", "BE - x", T1), None),                                  # соседи не загружены
+    (raw("DEV-2", "Sub-task", summary="BE - x"), []),                    # без родителя
 ])
 def test_position_none(issue, siblings):
     assert rules.subtask_position(issue, siblings) is None
 
 
 def test_subtask_order_condition():
-    first = raw("DEV-10", "Sub-task", [BE], parent="DEV-1", created="2026-11-01T10:00:00.000+0300")
-    second = raw("DEV-11", "Sub-task", [BE], parent="DEV-1", created="2026-11-02T10:00:00.000+0300")
-    siblings = [sib("DEV-10", "2026-11-01T10:00:00.000+0300", BE), sib("DEV-11", "2026-11-02T10:00:00.000+0300", BE)]
+    first = sub("DEV-10", "BE - a", T1)
+    second = sub("DEV-11", "BE - b", T2)
+    siblings = [sib("DEV-10", T1, "BE - a"), sib("DEV-11", T2, "BE - b")]
     is_first = cond(rules.SUBTASK_ORDER, "is", "first")
     not_first = cond(rules.SUBTASK_ORDER, "is", "not_first")
     assert rules.matches(is_first, first, siblings) and not rules.matches(not_first, first, siblings)
     assert rules.matches(not_first, second, siblings) and not rules.matches(is_first, second, siblings)
-    task = raw("DEV-3", "Task", [BE])
+    task = raw("DEV-3", "Task", summary="BE - x")
     assert not rules.matches(is_first, task, []) and not rules.matches(not_first, task, [])
 
 
@@ -159,19 +196,28 @@ def test_default_when_nothing_matches_and_null_target():
 
 def test_default_ruleset_behaviour():
     rs = rules.default_ruleset()
-    t1, t2 = "2026-11-01T10:00:00.000+0300", "2026-11-02T10:00:00.000+0300"
-    two = [sib("DEV-10", t1, BE), sib("DEV-11", t2, BE)]
+    two = [sib("DEV-10", T1, "BE - a"), sib("DEV-11", T2, "BE - b"), sib("DEV-12", T3, "QA - c")]
     assert rules.resolve(rs, raw(type_="Bug")).target == "DEV Ready For Testing"
     assert rules.resolve(rs, raw(type_="Task")).target == "Testing"
     assert rules.resolve(rs, raw(type_="Improvement")).rule == rules.DEFAULT_LABEL
-    single = raw("DEV-10", "Sub-task", [BE], parent="DEV-1", created=t1)
-    assert rules.resolve(rs, single, [sib("DEV-10", t1, BE)]) == Resolution("Closed", "Сабтаски")
-    first = raw("DEV-10", "Sub-task", [BE], parent="DEV-1", created=t1)
-    assert rules.resolve(rs, first, two).target == "Closed"
-    second = raw("DEV-11", "Sub-task", [BE], parent="DEV-1", created=t2)
+    single = sub("DEV-10", "BE - a", T1)
+    assert rules.resolve(rs, single, [sib("DEV-10", T1, "BE - a")]) == Resolution("Closed", "Сабтаски")
+    assert rules.resolve(rs, sub("DEV-10", "BE - a", T1), two).target == "Closed"
+    second = sub("DEV-11", "BE - b", T2)
     assert rules.resolve(rs, second, two) == Resolution("Testing", "Лишние BE/FE-сабтаски")
-    other = raw("DEV-12", "Sub-task", ["Talys.SDE.Engine"], parent="DEV-1", created=t2)
-    assert rules.resolve(rs, other, two).target == "Closed"
+    assert rules.resolve(rs, sub("DEV-12", "QA - c", T3), two).target == "Closed"
+
+
+def test_default_ruleset_closes_single_be_and_fe_next_to_an_and_qa():
+    rs = rules.default_ruleset()
+    for key, summary, component in (("DEV-84316", "FE - роль", FE), ("DEV-84317", "BE - роль", BE)):
+        me = sub(key, summary, T2, components=[component])
+        assert rules.resolve(rs, me, DEV_83968) == Resolution("Closed", "Сабтаски")
+
+
+def test_default_ruleset_uses_summary_prefix_not_components():
+    cond_fields = [c["field"] for c in rules.default_ruleset()["rules"][0]["conditions"]]
+    assert rules.SUMMARY_PREFIX in cond_fields and "components" not in cond_fields
 
 
 def test_default_ruleset_is_a_fresh_copy():

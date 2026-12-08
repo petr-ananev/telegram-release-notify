@@ -6,18 +6,18 @@
 from __future__ import annotations
 
 import copy
+import re
 import sys
 from dataclasses import dataclass
 from datetime import datetime
 
 VERSION = 1
 SUBTASK_ORDER = "@subtask_order"          # вычисляемое условие «порядок сабтаски»
+SUMMARY_PREFIX = "@summary_prefix"        # вычисляемое поле «префикс названия» (BE, FE, AN, QA…)
 DEFAULT_LABEL = "по умолчанию"            # имя «правила», когда сработало «иначе»
 OPS = ("in", "not_in", "empty", "not_empty", "contains", "is")
 VALUE_OPS = ("in", "not_in", "contains", "is")
 ORDER_VALUES = ("first", "not_first")
-
-BE, FE = "Talys.SDE.BackEnd", "Talys.SDE.FrontEnd"
 
 _DEFAULT = {
     "version": VERSION,
@@ -27,7 +27,7 @@ _DEFAULT = {
             "enabled": True,
             "conditions": [
                 {"field": "issuetype", "label": "Тип задачи", "op": "in", "values": ["Sub-task"]},
-                {"field": "components", "label": "Компонент", "op": "in", "values": [BE, FE]},
+                {"field": SUMMARY_PREFIX, "label": "Префикс названия", "op": "in", "values": ["BE", "FE"]},
                 {"field": SUBTASK_ORDER, "label": "Порядок сабтаски", "op": "is", "values": ["not_first"]},
             ],
             "target": "Testing",
@@ -75,7 +75,19 @@ def _flatten(value) -> list[str]:
     return [str(value)]
 
 
+_PREFIX = re.compile(r"[\W\d_]*([^\W\d_]+)")
+
+
+def summary_prefix(summary) -> str:
+    """Первое слово названия заглавными: «BE - …», «[fe] …», «AN РП - …» → BE, FE, AN; нет слова — ""."""
+    m = _PREFIX.match(summary or "")
+    return m.group(1).upper() if m else ""
+
+
 def field_values(fields: dict, field_id: str) -> list[str]:
+    if field_id == SUMMARY_PREFIX:
+        prefix = summary_prefix(fields.get("summary"))
+        return [prefix] if prefix else []
     return _flatten(fields.get(field_id))
 
 
@@ -114,16 +126,19 @@ def _sort_key(item: dict):
 
 
 def subtask_position(raw: dict, siblings: list | None) -> tuple[int, int] | None:
-    """(1-based место, всего) среди сабтасок родителя с общим компонентом; None — неприменимо."""
+    """(1-based место, всего) среди сабтасок родителя с тем же префиксом названия; None — неприменимо.
+
+    Префикс, а не компонент: компонент BackEnd стоит и на AN/QA-сабтасках.
+    """
     if siblings is None or not is_subtask(raw) or not parent_key(raw):
         return None
-    mine = {c.casefold() for c in field_values(raw["fields"], "components")}
+    mine = summary_prefix(raw["fields"].get("summary"))
     if not mine:
         return None
-    group = [s for s in siblings if mine & {c.casefold() for c in s.get("components", [])}]
+    group = [s for s in siblings if summary_prefix(s.get("summary")) == mine]
     if not any(s.get("key") == raw.get("key") for s in group):
         group.append({"key": raw.get("key"), "created": raw["fields"].get("created"),
-                      "components": field_values(raw["fields"], "components")})
+                      "summary": raw["fields"].get("summary")})
     group.sort(key=_sort_key)
     index = next(i for i, s in enumerate(group) if s.get("key") == raw.get("key"))
     return index + 1, len(group)
