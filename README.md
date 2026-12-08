@@ -6,16 +6,19 @@
 
 1. Из списка коммитов извлекаются номера Jira-тикетов (например, `DEV-12345`)
 2. Для каждого тикета получается информация через JIRA API (заголовок, статус, reporter)
-3. В зависимости от типа тикета меняется статус используя `core/workflow_matrix.json`:
+3. Целевой статус выбирают правила (экран «02 Правила», CLI использует те же), путь к нему ищется по `core/workflow_matrix.json`. Правила по умолчанию:
+   - **Sub-task** с компонентом `Talys.SDE.BackEnd` / `Talys.SDE.FrontEnd`, если это не первая такая сабтаска родителя → `Testing`
+   - остальные **Sub-task** → `Closed`, текущий исполнитель сохраняется
    - **Bug** → `DEV Ready For Testing`
-   - **Task/Improvement** → `Testing`
-   - **Sub-task** → `Closed`, текущий исполнитель сохраняется
-4. Для остальных типов задач выбирается исполнитель (в приложении — только при переводе в `Testing` / `DEV Ready For Testing`; CLI назначает для всех не-Sub-task):
+   - всё остальное (Task, Improvement) → `Testing`
+4. Для всех типов, кроме Sub-task, выбирается исполнитель (в приложении — только после перевода в QA-статусы правил, по умолчанию `Testing` / `DEV Ready For Testing`; CLI назначает для всех не-Sub-task):
    - Если reporter в списке тестировщиков → назначается на reporter
    - Иначе → назначается на QA lead
 5. Сообщение формируется и отправляется в Telegram-чат
 
-Перед запуском в приложении видно, куда уйдёт каждый тикет и по какому правилу. Целевой статус можно поменять на один прогон: кликом по статусу или сразу для нескольких выделенных тикетов (Ctrl/Shift+клик). «Не менять статус» оставляет тикет только в сообщении. Тикеты, которые уже в целевом статусе или до которых нет пути, по умолчанию попадают в сообщение без изменений. Исполнитель меняется только при переводе в QA-статусы (по умолчанию `Testing` / `DEV Ready For Testing`).
+Перед запуском в приложении видно, куда уйдёт каждый тикет и по какому правилу. Целевой статус можно поменять на один прогон: кликом по статусу или сразу для нескольких выделенных тикетов (Ctrl/Shift+клик). «Не менять статус» оставляет тикет только в сообщении. Тикеты, которые уже в целевом статусе или до которых нет пути, по умолчанию попадают в сообщение без изменений.
+
+Ключи тикетов в списке — ссылки на задачи в JIRA, открываются в системном браузере. Ширину колонок списка можно менять, перетаскивая границы между ними (двойной клик — ширины по умолчанию). Ширины колонок и последний режим ввода («Вручную» / «Из GitLab») запоминаются.
 
 Правила перевода настраиваются на экране «02 Правила»: упорядоченный список «если все условия → статус», срабатывает первое подходящее, в конце — «иначе». Условия строятся по полям JIRA проекта (тип, компонент, статус, метки, приоритет, версии, репортер и остальные поля проекта) и по вычисляемому «порядку сабтаски»: по умолчанию, если у задачи несколько BE/FE-сабтасок одного компонента, первая (созданная раньше) закрывается, остальные уходят в тестирование. «Как сработает» показывает результат на тикетах последнего поиска ещё до сохранения. Правила хранятся в настройках, их можно экспортировать и импортировать в JSON; CLI использует те же правила.
 
@@ -32,7 +35,7 @@
 - **Windows**: `ReleaseNotify-windows.exe`
 - **macOS**: `ReleaseNotify-macos-arm64.zip` (Apple Silicon) или `ReleaseNotify-macos-intel.zip` (Intel) — распакуй и запусти `ReleaseNotify.app`
 
-При первом запуске приложение откроет «Подключения» — заполни Telegram и JIRA, затем «Команду QA». Тема (светлая / тёмная / как в системе) — в «Оформлении» или переключателем внизу меню.
+При первом запуске приложение откроет «Подключения» — заполни Telegram и JIRA, затем «Команду QA». Тема (светлая / тёмная / как в системе) — в «Оформлении» или переключателем внизу меню; на Windows под тему перекрашивается и заголовок окна.
 Настройки хранятся в `%APPDATA%\release-notify\settings.json` (Windows) или `~/.config/release-notify/settings.json` (macOS).
 
 ### macOS: первый запуск
@@ -79,7 +82,7 @@ python release_notify.py QA 26.1.0 7 --tag 26.1.0-rc7
 Скрипт:
 1. Извлечёт тикеты DEV-12345 и DEV-67890 (из переданных коммитов или из GitLab по тегу)
 2. Получит их информацию через JIRA API
-3. Поменяет статусы и assignee
+3. Поменяет статусы по правилам (тикеты, для которых правило говорит «Не менять», пропустит) и assignee
 4. Отправит сообщение в Telegram
 
 ### Переменные окружения (fallback, если нет settings.json)
@@ -94,7 +97,7 @@ python release_notify.py QA 26.1.0 7 --tag 26.1.0-rc7
 | `JIRA_QA_TESTERS`  | Usernames тестировщиков через запятую (например, `user1,user2,user3`) |
 | `JIRA_QA_LEAD`     | Username QA lead для назначения если reporter не в списке тестировщиков |
 | `TELEGRAM_PROXY`   | Прокси для запросов к Telegram API (необязательно). Формат: `socks5://user:pass@host:port` или `http://user:pass@host:port` |
-| `GITLAB_HOST`      | Хост GitLab (например, `gitlab.yourcompany.com`) — включает режим `--tag` / «Из GitLab по тегу» (необязательно) |
+| `GITLAB_HOST`      | Хост GitLab (например, `gitlab.yourcompany.com`) — включает режим `--tag` / «Из GitLab» (необязательно) |
 | `GITLAB_TOKEN`     | Access-токен GitLab (`PRIVATE-TOKEN`) |
 | `GITLAB_PROJECT`   | Путь или числовой id проекта GitLab, например `group/repo` |
 
@@ -109,26 +112,40 @@ python -m PyInstaller build.spec --noconfirm
 
 PyInstaller не кросс-компилирует: сборка под Windows делается на Windows, под macOS — на macOS.
 
-CI (`.github/workflows/build.yml`) собирает все три варианта (Windows, macOS arm64, macOS Intel) на каждый пуш в `main`; при пуше тега `v*` публикует их в GitHub Releases:
+CI (`.github/workflows/build.yml`) на каждый пуш в `main` прогоняет тесты (pytest и vitest) и собирает все три варианта (Windows, macOS arm64, macOS Intel); при пуше тега `v*` публикует их в GitHub Releases:
 
 ```bash
 git tag v1.1.0 && git push origin v1.1.0
 ```
 
+### Иконка
+
+Иконка приложения — `assets/icon/icon.ico` (Windows) и `assets/icon/icon.icns` (macOS). Они генерируются из `assets/icon/icon.svg` (мастер) и `assets/icon/icon-small.svg` (для 16–32 px):
+
+```bash
+pip install playwright && playwright install chromium
+python tools/make_icons.py
+```
+
+Сгенерированные файлы, включая `app/web/assets/favicon.ico`, лежат в git, поэтому CI браузер не нужен. Если на панели задач закреплён старый `dist/ReleaseNotify.exe`, Windows может показывать закэшированную иконку — открепи и закрепи заново.
+
 ## Development
 
 ```bash
 pip install -r requirements-dev.txt
+npm ci
 python -m app.main    # UI из исходников
 python -m pytest      # тесты
-npx vitest run   # тесты фронтенда (после npm ci)
+npx vitest run        # тесты фронтенда
 ```
 
 ## Пример сообщения в Telegram
 
 ```
 📋 На QA 26.1.0-rc7:
+
 DEV-12345 - Fix null pointer exception in payment flow
+
 DEV-67890 - Update user profile page layout
 ```
 
@@ -141,21 +158,25 @@ DEV-67890 - Update user profile page layout
 ├── release_notify.py       # тонкий CLI поверх core/
 ├── core/
 │   ├── config.py            # Config, settings.json (%APPDATA%) / .env fallback
+│   ├── rules.py              # конструктор правил: условия → целевой статус
 │   ├── tickets.py            # извлечение тикетов из коммитов
 │   ├── gitlab_client.py      # GitLab API: теги, previous_tag (semver), compare
-│   ├── jira_client.py        # JIRA API, BFS по workflow_matrix, статусы, исполнители
+│   ├── jira_client.py        # JIRA API, BFS по workflow_matrix, статусы, исполнители, каталог полей
 │   ├── telegram.py           # сборка и отправка сообщения в Telegram
-│   ├── ui_theme.py            # тема ОС для фона окна
+│   ├── ui_theme.py            # тема ОС, фон и заголовок окна
 │   ├── resources.py          # пути к ресурсам (исходники / PyInstaller)
 │   └── workflow_matrix.json  # матрица переходов между статусами
 ├── app/
 │   ├── main.py                # запуск pywebview-окна
 │   ├── api.py                 # js_api мост между UI и core/
-│   └── web/                   # UI: index.html, js/ (ES-модули), styles/ (темы)
+│   └── web/                   # UI: index.html, js/ (ES-модули), styles/ (темы), __tests__/ (vitest)
+├── assets/icon/               # иконка приложения: SVG-исходники и сгенерированные .ico/.icns
+├── tools/make_icons.py        # генератор иконок (Playwright + Pillow)
 ├── tests/                     # pytest
 ├── build.spec                  # PyInstaller-сборка (.exe на Windows, .app на macOS)
 ├── requirements.txt             # рантайм-зависимости (CLI + UI)
-├── requirements-dev.txt         # + pytest, pyinstaller
+├── requirements-dev.txt         # + pytest, pyinstaller, pillow
+├── package.json                 # vitest для тестов фронтенда
 ├── .env.example                 # шаблон .env (fallback-конфиг)
 └── README.md
 ```
