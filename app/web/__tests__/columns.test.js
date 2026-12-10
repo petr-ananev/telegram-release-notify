@@ -10,7 +10,7 @@ describe('columns model', () => {
         const w = columns.widths();
         expect(sum(w)).toBeCloseTo(1);
         expect(columns.template()).toBe(
-            `18px minmax(0, ${w.key}fr) minmax(0, ${w.task}fr) minmax(0, ${w.flow}fr) 28px minmax(0, ${w.why}fr)`,
+            `18px minmax(0, ${w.key}fr) minmax(0, ${w.task}fr) minmax(0, ${w.flow}fr) 128px minmax(0, ${w.why}fr)`,
         );
     });
 
@@ -35,6 +35,18 @@ describe('columns model', () => {
         expect(grow.task * 1000).toBeCloseTo(columns.MIN_PX.task);
         const shrink = columns.resizePair(EQ, 'key', 'task', -500, 1000);
         expect(shrink.key * 1000).toBeCloseTo(columns.MIN_PX.key);
+    });
+
+    it('the header names every column, the assignee one included', () => {
+        document.body.innerHTML = columns.headerHtml();
+        expect([...document.querySelectorAll('.row.head > span')].map((c) => c.textContent)).toEqual([
+            '',
+            'Ключ',
+            'Задача',
+            'Статус → цель',
+            'Исполнитель',
+            'Правило',
+        ]);
     });
 
     it('resizePair is a no-op without layout width', () => {

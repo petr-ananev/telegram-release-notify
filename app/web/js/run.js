@@ -1,9 +1,11 @@
 import { api } from './api.js';
 import * as columns from './columns.js';
 import { showModal } from './modal.js';
+import * as panes from './panes.js';
 import { effectiveTarget, isManual, manualOverrides, reset as resetState, setOverride, state } from './state.js';
 import { closePicker, commonStatuses, isPickerOpen, openPicker } from './status-picker.js';
-import { $, esc, initials, parseTag, plural, sortTagsDesc, timeNow } from './util.js';
+import { $, esc, parseTag, plural, sortTagsDesc, timeNow } from './util.js';
+import { setAddress } from './window.js';
 
 const INPUT_IDS = ['gitlab-tag', 'gitlab-env', 'env', 'release', 'rc', 'commits'];
 const SKIP_TEXT = {
@@ -203,7 +205,7 @@ export function renderControls() {
     document.querySelectorAll('#mode-seg [data-mode]').forEach((b) => (b.disabled = inputsLocked()));
     const n = state.tickets.filter((t) => t.selected).length;
     if (p === 'review') {
-        btn.textContent = `Выполнить · ${n} →`;
+        btn.textContent = `Выполнить (${n})`;
         btn.disabled = n === 0;
         btn.dataset.action = 'execute';
     } else if (p === 'running') {
@@ -220,14 +222,19 @@ export function renderControls() {
         btn.dataset.action = 'find';
     }
     $('btn-preview').classList.toggle('hidden', p !== 'review');
+    $('btn-back').classList.toggle('hidden', p !== 'done');
 }
 
-export function avatarHtml(t) {
+const assigns = (t) => {
     const eff = effectiveTarget(t);
-    const assigns = eff !== null && state.qaStatuses.includes(eff);
-    if (!assigns) return '<span class="av none" title="исполнитель не меняется"></span>';
-    if (!t.assignee) return '<span class="av warn" title="некому назначить">⚠</span>';
-    return `<span class="av" title="${esc(t.assignee)}">${esc(initials(t.assignee))}</span>`;
+    return eff !== null && state.qaStatuses.includes(eff);
+};
+
+// Исполнитель после прогона: логин QA, «не меняется» или «некому назначить».
+export function whoHtml(t) {
+    if (!assigns(t)) return '<span class="who none">не меняется</span>';
+    if (!t.assignee) return '<span class="who warn">некому назначить</span>';
+    return `<span class="who" title="${esc(t.assignee)}">${esc(t.assignee)}</span>`;
 }
 
 export function whyHtml(t) {
@@ -268,7 +275,7 @@ function rowHtml(t) {
         `<span class="flow"><span class="pill-a">${esc(t.status)}</span>→` +
         `<button class="pill-b ${cls}${isManual(t) ? ' ovr' : ''}" data-act="pick" ${locked ? 'disabled' : ''}>` +
         `${esc(eff === null ? 'не менять' : eff)}</button></span>` +
-        `${avatarHtml(t)}<span class="why">${whyHtml(t)}</span></div>`
+        `${whoHtml(t)}<span class="why">${whyHtml(t)}</span></div>`
     );
 }
 
@@ -306,6 +313,7 @@ function bindRows(box) {
                 t.selected = cb.checked;
                 rowEl.classList.toggle('off', !t.selected);
                 renderControls();
+                renderChrome();
             };
         rowEl.querySelector('[data-act="pick"]').onclick = (e) => {
             e.stopPropagation();
@@ -362,29 +370,33 @@ export function onRowClick(key, e) {
         else state.selection.add(key);
         state.anchor = key;
     } else {
-        state.selection = new Set();
+        // как в Проводнике: обычный клик выделяет одну строку
+        state.selection = new Set([key]);
         state.anchor = key;
     }
     renderList();
-    renderBulkBar();
+    renderBulk();
+    renderChrome();
 }
 
 export function clearSelection() {
     state.selection = new Set();
     state.anchor = null;
     renderList();
-    renderBulkBar();
+    renderBulk();
+    renderChrome();
 }
 
-export function renderBulkBar() {
-    const show = state.selection.size >= 2 && state.phase === 'review';
-    $('bulk-bar').classList.toggle('hidden', !show);
-    if (show) $('bulk-count').textContent = `Выделено ${state.selection.size}`;
+// Массовые действия — кнопки панели инструментов, активные при выделении.
+export function renderBulk() {
+    const off = state.phase !== 'review' || state.selection.size === 0;
+    ['bulk-move', 'bulk-skip', 'bulk-reset'].forEach((id) => ($(id).disabled = off));
 }
 
 export function applyBulk(value) {
     for (const t of state.tickets) if (state.selection.has(t.key)) setOverride(t, value);
     renderList();
+    renderChrome();
 }
 
 function openBulkPicker(anchor) {
@@ -428,6 +440,7 @@ export function ticketProgress(key, stage, result) {
         t.result = result;
     }
     renderList();
+    renderChrome();
 }
 
 export function telegramProgress(stage) {
@@ -465,7 +478,7 @@ export function renderTelegram() {
         b.innerHTML = `<span class="big">✈</span><div><b>Сообщение отправлено в Telegram</b></div><span class="grow"></span>${showMsg}`;
     } else {
         b.className = 'tg-banner err';
-        const resend = tg.message ? '<button class="btn-dark" id="btn-resend">Повторить отправку</button>' : '';
+        const resend = tg.message ? '<button class="btn" id="btn-resend">Повторить отправку</button>' : '';
         b.innerHTML =
             `<span class="big">⚠</span><div><b>Не отправлено в Telegram</b><br><small>${esc(tg.error)}</small></div>` +
             `<span class="grow"></span>${showMsg}${resend}`;
@@ -598,12 +611,86 @@ export function applyRetarget(rows) {
     render();
 }
 
+// ── панели окна: «Задачи», «Подробно», строка состояния, адрес ──────────────
+function tasks() {
+    const p = state.phase;
+    const preview = { label: 'Показать сообщение', icon: 'msg', onClick: () => showModal('Превью сообщения', previewHtml()) };
+    if (p === 'input' || p === 'stale') return [{ label: 'Найти тикеты', icon: 'find', onClick: onFind }];
+    if (p === 'review') {
+        const n = state.tickets.filter((t) => t.selected).length;
+        return [
+            ...(n ? [{ label: `Выполнить для отмеченных (${n})`, icon: 'run', onClick: onExecute }] : []),
+            preview,
+            ...(state.selection.size ? [{ label: 'Снять выделение', onClick: clearSelection }] : []),
+        ];
+    }
+    if (p === 'done') {
+        const msg = state.telegram?.message;
+        return [
+            { label: 'Новый прогон', icon: 'back', onClick: onNewRun },
+            ...(msg ? [{ label: 'Показать сообщение', icon: 'msg', onClick: () => showModal('Сообщение в Telegram', messageHtml(msg)) }] : []),
+        ];
+    }
+    return [];
+}
+
+function reasonText(t) {
+    if (isManual(t)) return 'Цель выбрана вручную';
+    if (t.skipReason) return SKIP_TEXT[t.skipReason]?.(t) ?? t.skipReason;
+    return `Правило: ${t.rule}`;
+}
+
+export function detailsHtml() {
+    if (!state.tickets.length) return '<p>Вставьте коммиты или выберите тег GitLab и нажмите «Найти тикеты».</p>';
+    const sel = state.tickets.filter((t) => state.selection.has(t.key));
+    if (sel.length > 1) return `<p>Выделено тикетов: ${sel.length}. Действия с ними — на панели инструментов.</p>`;
+    if (!sel.length) return '<p>Выделите тикет, чтобы увидеть подробности.</p>';
+    const t = sel[0];
+    const eff = effectiveTarget(t);
+    const step = eff !== null && eff !== t.status ? t.statuses.find((s) => s.status === eff) : null;
+    const lines = [
+        `<b>${esc(t.key)}</b>`,
+        esc([t.type, ...t.components].filter(Boolean).join(' · ')),
+        esc(reasonText(t)),
+        step?.path ? `Путь: ${esc(step.path.join(' → '))}` : '',
+        `Исполнитель: ${esc(assigns(t) ? t.assignee || 'некому назначить' : 'не меняется')}`,
+    ];
+    return `<p>${lines.filter(Boolean).join('<br>')}</p>`;
+}
+
+function statusText() {
+    const p = state.phase;
+    if (p === 'running') {
+        const total = state.tickets.filter((t) => t.selected).length;
+        return `Выполнено ${state.tickets.filter((t) => t.result).length} из ${total}`;
+    }
+    if (p === 'done') {
+        const ran = state.tickets.filter((t) => t.result);
+        return ran.length ? `Готово: ${ran.filter((t) => t.result.ok).length} из ${ran.length} без ошибок` : 'Выполнение прервано';
+    }
+    if (!state.tickets.length) return '';
+    const sel = state.selection.size ? ` · выделено ${state.selection.size}` : '';
+    return `Тикетов: ${state.tickets.length}${sel}`;
+}
+
+// Панели общие для всех разделов: пока «Запуск» скрыт, их не трогаем.
+export function renderChrome() {
+    if ($('screen-run').hidden) return;
+    panes.setTasks(tasks());
+    panes.setDetails(detailsHtml());
+    panes.setStatus(statusText());
+    const total = state.tickets.filter((t) => t.selected).length;
+    panes.setProgress(state.phase === 'running' && total ? state.tickets.filter((t) => t.result).length / total : null);
+    setAddress(state.title ? `Release Notify\\Запуск\\${state.env} ${state.title}` : 'Release Notify\\Запуск');
+}
+
 export function render() {
     renderHeader();
     renderControls();
     renderList();
-    renderBulkBar();
+    renderBulk();
     renderTelegram();
+    renderChrome();
 }
 
 export function init(settings, nav = () => {}) {
@@ -620,7 +707,7 @@ export function init(settings, nav = () => {}) {
     $('bulk-move').onclick = (e) => openBulkPicker(e.currentTarget);
     $('bulk-skip').onclick = () => applyBulk(null);
     $('bulk-reset').onclick = () => applyBulk(undefined);
-    $('bulk-close').onclick = clearSelection;
+    $('btn-back').onclick = onNewRun;
     document.removeEventListener('keydown', onKeydown);
     document.addEventListener('keydown', onKeydown);
     render();

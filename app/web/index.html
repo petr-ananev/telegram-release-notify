@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" class="booting" data-theme="light">
+<html lang="ru" class="booting" data-theme="blue">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,256 +10,268 @@
         <title>Release Notify</title>
     </head>
     <body>
-        <div class="app">
-            <aside class="side">
-                <div class="logo">Release<span>Notify.</span></div>
-                <nav class="nav">
-                    <button class="nav-item" data-screen="run"><i>01</i>Запуск</button>
-                    <button class="nav-item" data-screen="rules"><i>02</i>Правила</button>
-                    <button class="nav-item" data-screen="connections"><i>03</i>Подключения</button>
-                    <button class="nav-item" data-screen="team"><i>04</i>Команда QA</button>
-                    <button class="nav-item" data-screen="appearance"><i>05</i>Оформление</button>
-                </nav>
-                <div class="conn-status">
-                    <div class="conn-row" id="side-conn-jira" data-state="off">JIRA <b></b></div>
-                    <div class="conn-row" id="side-conn-telegram" data-state="off">TELEGRAM <b></b></div>
-                    <div class="conn-row" id="side-conn-gitlab" data-state="off">GITLAB <b></b></div>
-                </div>
-                <div class="theme-mini">
-                    <button data-theme-choice="light" title="Светлая">☀</button>
-                    <button data-theme-choice="dark" title="Тёмная">☾</button>
-                    <button data-theme-choice="system" title="Как в системе">auto</button>
-                </div>
-            </aside>
+        <div class="xwin" id="app-window">
+            <!-- заголовок окна: рамку рисуем сами (окно без системной рамки) -->
+            <div class="xtb pywebview-drag-region" id="titlebar">
+                <span class="xtb-ico"></span><span class="ttl" id="win-title">Release Notify</span>
+                <button type="button" class="xcap mn" id="win-min" title="Свернуть"></button>
+                <button type="button" class="xcap mx" id="win-max" title="Развернуть"></button>
+                <button type="button" class="xcap cl" id="win-close" title="Закрыть"></button>
+            </div>
 
-            <main class="content">
-                <!-- 01 Запуск -->
-                <section class="screen" id="screen-run">
-                    <div class="panel run-top">
-                        <div class="kicker" id="run-kicker">Запуск / уведомление QA</div>
-                        <div class="hero">
-                            <h2 id="run-title">Новый релиз</h2>
-                            <div class="meta" id="run-meta"></div>
+            <div class="xbody">
+                <!-- панель инструментов: свой набор на каждый раздел -->
+                <div class="xtool">
+                    <div class="tool-set" data-for="run">
+                        <button type="button" class="tbtn hidden" id="btn-back"><i class="ic ic-back"></i>Назад</button>
+                        <button type="button" class="tbtn hidden" id="btn-preview" title="Превью сообщения в Telegram"><i class="ic ic-msg"></i>Превью сообщения</button>
+                        <span class="tsep"></span>
+                        <button type="button" class="tbtn" id="bulk-move" disabled>Перевести в… <i class="dd"></i></button>
+                        <button type="button" class="tbtn" id="bulk-skip" disabled>Не менять статус</button>
+                        <button type="button" class="tbtn" id="bulk-reset" disabled>Сбросить к правилам</button>
+                        <span class="grow"></span>
+                        <button type="button" class="btn btn-go" id="btn-main" data-action="find">Найти тикеты</button>
+                    </div>
+                    <div class="tool-set" data-for="rules" hidden>
+                        <button type="button" class="tbtn" id="btn-rule-add"><i class="ic ic-add"></i>Добавить правило</button>
+                        <span class="tsep"></span>
+                        <button type="button" class="tbtn" id="btn-fields-refresh"><i class="ic ic-refresh"></i>Обновить поля</button>
+                        <button type="button" class="tbtn" id="btn-rules-import"><i class="ic ic-open"></i>Импорт…</button>
+                        <button type="button" class="tbtn" id="btn-rules-export"><i class="ic ic-save"></i>Экспорт…</button>
+                        <span class="grow"></span>
+                        <button type="button" class="btn" data-action="rules-reset">Сбросить</button>
+                        <button type="button" class="btn" data-action="rules-cancel">Отменить</button>
+                        <button type="button" class="btn btn-go" data-action="rules-save">Сохранить</button>
+                    </div>
+                    <div class="tool-set" data-for="connections team" hidden>
+                        <span class="grow"></span>
+                        <button type="button" class="btn" data-action="settings-cancel">Отменить</button>
+                        <button type="button" class="btn btn-go" data-action="settings-save">Сохранить</button>
+                    </div>
+                    <div class="tool-set" data-for="appearance" hidden><span class="tool-note">Схема применяется сразу</span></div>
+                </div>
+
+                <div class="xaddr"><span class="lbl">Адрес</span><span class="xaddr-box"><i class="xtb-ico"></i><span id="addr-text">Release Notify</span></span></div>
+
+                <div class="xmain">
+                    <!-- панель задач слева, как в Проводнике XP -->
+                    <aside class="xtask">
+                        <div class="xpanel special" id="task-actions-panel">
+                            <div class="xpanel-h">Задачи</div>
+                            <div class="xpanel-b" id="task-actions"></div>
                         </div>
-                        <div class="banner hidden" id="run-banner"></div>
-                        <div class="run-controls">
-                            <div class="seg" id="mode-seg">
-                                <button data-mode="manual">Вручную</button>
-                                <button data-mode="gitlab">Из GitLab</button>
+                        <div class="xpanel">
+                            <div class="xpanel-h">Разделы</div>
+                            <nav class="xpanel-b nav">
+                                <button type="button" class="nav-item" data-screen="run"><i class="ic ic-run"></i>Запуск</button>
+                                <button type="button" class="nav-item" data-screen="rules"><i class="ic ic-rules"></i>Правила</button>
+                                <button type="button" class="nav-item" data-screen="connections"><i class="ic ic-plug"></i>Подключения</button>
+                                <button type="button" class="nav-item" data-screen="team"><i class="ic ic-team"></i>Команда QA</button>
+                                <button type="button" class="nav-item" data-screen="appearance"><i class="ic ic-paint"></i>Оформление</button>
+                            </nav>
+                        </div>
+                        <div class="xpanel">
+                            <div class="xpanel-h">Подробно</div>
+                            <div class="xpanel-b details" id="task-details"></div>
+                        </div>
+                    </aside>
+
+                    <main class="content">
+                        <!-- Запуск -->
+                        <section class="screen" id="screen-run">
+                            <div class="run-head">
+                                <div><div class="kicker" id="run-kicker">Запуск / уведомление QA</div><h2 id="run-title">Новый релиз</h2></div>
+                                <div class="meta" id="run-meta"></div>
                             </div>
-                            <div class="fields" id="fields-manual">
-                                <label class="fld fld-s"><small>Окружение</small><input id="env" list="env-list" value="QA" /></label>
-                                <label class="fld fld-m"><small>Релиз</small><input id="release" placeholder="26.1.0" /></label>
-                                <label class="fld fld-s"><small>RC</small><input id="rc" placeholder="7" /></label>
-                            </div>
-                            <div class="fields hidden" id="fields-gitlab">
-                                <label class="fld fld-l"
-                                    ><small>Тег</small><input id="gitlab-tag" list="gitlab-tags" autocomplete="off" placeholder="26.1.0-rc7" />
-                                    <datalist id="gitlab-tags"></datalist>
+                            <div class="banner hidden" id="run-banner"></div>
+                            <fieldset class="panel run-top">
+                                <legend>Релиз</legend>
+                                <div class="run-controls">
+                                    <div class="seg" id="mode-seg">
+                                        <button type="button" data-mode="manual">Вручную</button>
+                                        <button type="button" data-mode="gitlab">Из GitLab</button>
+                                    </div>
+                                    <div class="fields" id="fields-manual">
+                                        <label class="fld fld-s"><small>Окружение:</small><input id="env" list="env-list" value="QA" /></label>
+                                        <label class="fld fld-m"><small>Релиз:</small><input id="release" placeholder="26.1.0" /></label>
+                                        <label class="fld fld-s"><small>RC:</small><input id="rc" placeholder="7" /></label>
+                                    </div>
+                                    <div class="fields hidden" id="fields-gitlab">
+                                        <label class="fld fld-l"
+                                            ><small>Тег:</small><input id="gitlab-tag" list="gitlab-tags" autocomplete="off" placeholder="26.1.0-rc7" />
+                                            <datalist id="gitlab-tags"></datalist>
+                                        </label>
+                                        <label class="fld fld-s"><small>Окружение:</small><input id="gitlab-env" list="env-list" value="QA" /></label>
+                                    </div>
+                                </div>
+                                <small class="hint hidden" id="gitlab-hint"></small>
+                                <label class="fld fld-area" id="commits-wrap"
+                                    ><small>Коммиты:</small>
+                                    <textarea
+                                        id="commits"
+                                        placeholder="abc12345(BugFix DEV-12345 Fix something)&#10;def67890(Feature DEV-67890 Add thing)"
+                                    ></textarea>
                                 </label>
-                                <label class="fld fld-s"><small>Окружение</small><input id="gitlab-env" list="env-list" value="QA" /></label>
-                            </div>
-                            <span class="grow"></span>
-                            <div class="run-actions">
-                                <button class="btn-ghost hidden" id="btn-preview" title="Превью сообщения в Telegram">Превью</button>
-                                <button class="btn-go" id="btn-main" data-action="find">Найти тикеты</button>
-                            </div>
-                        </div>
-                        <small class="hint hidden" id="gitlab-hint"></small>
-                        <label class="fld fld-area" id="commits-wrap"
-                            ><small>Коммиты</small>
-                            <textarea
-                                id="commits"
-                                placeholder="abc12345(BugFix DEV-12345 Fix something)&#10;def67890(Feature DEV-67890 Add thing)"
-                            ></textarea>
-                        </label>
-                        <div class="tg-banner hidden" id="tg-banner"></div>
-                        <datalist id="env-list">
-                            <option>QA</option>
-                            <option>STAGE</option>
-                            <option>PROD</option>
-                        </datalist>
-                    </div>
-                    <div class="panel list hidden" id="ticket-list"></div>
-                    <div class="panel logbox hidden" id="log-panel">
-                        <div class="log-h">
-                            <b>Лог</b><span class="hint" id="log-count"></span><span class="grow"></span>
-                            <button class="link" id="btn-copy-log">Копировать</button>
-                            <button class="link" id="btn-toggle-log">Свернуть</button>
-                        </div>
-                        <pre id="log"></pre>
-                    </div>
-                </section>
+                                <datalist id="env-list">
+                                    <option>QA</option>
+                                    <option>STAGE</option>
+                                    <option>PROD</option>
+                                </datalist>
+                            </fieldset>
+                            <div class="tg-banner hidden" id="tg-banner"></div>
+                            <div class="list hidden" id="ticket-list"></div>
+                            <fieldset class="panel logbox hidden" id="log-panel">
+                                <legend>Журнал</legend>
+                                <div class="log-h">
+                                    <span class="hint" id="log-count"></span><span class="grow"></span>
+                                    <button type="button" class="link" id="btn-copy-log">Копировать</button>
+                                    <button type="button" class="link" id="btn-toggle-log">Свернуть</button>
+                                </div>
+                                <pre id="log"></pre>
+                            </fieldset>
+                        </section>
 
-                <!-- 02 Правила: конструктор -->
-                <section class="screen" id="screen-rules" hidden>
-                    <div class="page-h">
-                        <div class="kicker">Правила / конструктор</div>
-                        <h2>Правила статусов</h2>
-                    </div>
-                    <div class="banner hidden" id="rules-banner"></div>
-                    <div class="rules-toolbar">
-                        <span class="hint" id="rules-fields-info"></span>
-                        <button class="link" id="btn-fields-refresh">Обновить поля</button>
-                        <button class="link" id="btn-rules-import">Импорт</button>
-                        <button class="link" id="btn-rules-export">Экспорт</button>
-                    </div>
-                    <div class="rules-list" id="rules-list"></div>
-                    <div><button class="add-dashed" id="btn-rule-add">+ добавить правило</button></div>
-                    <div class="panel rules-preview" id="rules-preview"></div>
-                    <div class="panel">
-                        <h3>Переназначение на QA</h3>
-                        <p class="hint">Тикет (кроме Sub-task) уходит тестировщику, если его итоговый статус в списке.</p>
-                        <div class="chips" id="rules-qa"></div>
-                    </div>
-                    <div class="save-bar">
-                        <button class="link" data-action="rules-reset">Сбросить к стандартным</button>
-                        <button class="link" data-action="rules-cancel">Отменить изменения</button>
-                        <button class="btn-go" data-action="rules-save">Сохранить</button>
-                    </div>
-                </section>
+                        <!-- Правила: конструктор -->
+                        <section class="screen" id="screen-rules" hidden>
+                            <div class="banner hidden" id="rules-banner"></div>
+                            <div class="rules-toolbar"><span class="hint" id="rules-fields-info"></span></div>
+                            <div class="rules-list" id="rules-list"></div>
+                            <div class="panel rules-preview" id="rules-preview"></div>
+                            <fieldset class="panel">
+                                <legend>Переназначение на QA</legend>
+                                <p class="hint">Тикет уходит тестировщику, если его итоговый статус в списке.</p>
+                                <div class="chips" id="rules-qa"></div>
+                            </fieldset>
+                        </section>
 
-                <!-- 03 Подключения -->
-                <section class="screen" id="screen-connections" hidden>
-                    <div class="page-h">
-                        <div class="kicker">Настройки / подключения</div>
-                        <h2>Подключения</h2>
-                    </div>
-                    <div class="banner hidden" id="settings-banner"></div>
-                    <div class="cards2">
-                        <div class="panel card">
-                            <h3>Telegram <span class="badge" id="badge-telegram"></span></h3>
-                            <div class="grid2">
-                                <label class="fld pw"
-                                    ><small>Bot token</small><input id="s-bot-token" type="password" /><button
-                                        type="button"
-                                        class="eye"
-                                        aria-label="Показать или скрыть"
-                                        data-target="s-bot-token"
-                                    >
-                                        👁
-                                    </button></label
-                                >
-                                <label class="fld"><small>Chat ID</small><input id="s-chat-id" /></label>
-                                <label class="fld full"
-                                    ><small>Прокси · опционально</small><input id="s-proxy" placeholder="socks5://user:pass@host:1080"
-                                /></label>
+                        <!-- Подключения -->
+                        <section class="screen" id="screen-connections" hidden>
+                            <div class="banner hidden" id="settings-banner"></div>
+                            <div class="cards2">
+                                <fieldset class="panel card">
+                                    <legend>Telegram <span class="badge" id="badge-telegram"></span></legend>
+                                    <div class="grid2">
+                                        <label class="fld pw"
+                                            ><small>Токен бота:</small><input id="s-bot-token" type="password" /><button
+                                                type="button"
+                                                class="eye"
+                                                title="Показать или скрыть"
+                                                aria-label="Показать или скрыть"
+                                                data-target="s-bot-token"
+                                            ></button
+                                        ></label>
+                                        <label class="fld"><small>Chat ID:</small><input id="s-chat-id" /></label>
+                                        <label class="fld full"
+                                            ><small>Прокси (необязательно):</small><input id="s-proxy" placeholder="socks5://user:pass@host:1080"
+                                        /></label>
+                                    </div>
+                                    <div class="card-act">
+                                        <button type="button" class="btn" id="btn-test-telegram">Отправить тест в чат</button
+                                        ><span class="hint" id="check-telegram"></span>
+                                    </div>
+                                </fieldset>
+                                <fieldset class="panel card">
+                                    <legend>JIRA <span class="badge" id="badge-jira"></span></legend>
+                                    <div class="grid2">
+                                        <label class="fld full"
+                                            ><small>Хост (без https://):</small><input id="s-jira-host" placeholder="jira.yourcompany.com"
+                                        /></label>
+                                        <label class="fld"><small>Логин:</small><input id="s-jira-user" /></label>
+                                        <label class="fld pw"
+                                            ><small>Пароль:</small><input id="s-jira-pass" type="password" /><button
+                                                type="button"
+                                                class="eye"
+                                                title="Показать или скрыть"
+                                                aria-label="Показать или скрыть"
+                                                data-target="s-jira-pass"
+                                            ></button
+                                        ></label>
+                                    </div>
+                                    <div class="card-act">
+                                        <button type="button" class="btn" id="btn-test-jira">Проверить подключение</button
+                                        ><span class="hint" id="check-jira"></span>
+                                    </div>
+                                </fieldset>
+                                <fieldset class="panel card">
+                                    <legend>GitLab <span class="badge" id="badge-gitlab"></span></legend>
+                                    <div class="grid2">
+                                        <label class="fld full"
+                                            ><small>Хост (без https://):</small><input id="s-gitlab-host" placeholder="gitlab.yourcompany.com"
+                                        /></label>
+                                        <label class="fld pw"
+                                            ><small>Токен:</small><input id="s-gitlab-token" type="password" /><button
+                                                type="button"
+                                                class="eye"
+                                                title="Показать или скрыть"
+                                                aria-label="Показать или скрыть"
+                                                data-target="s-gitlab-token"
+                                            ></button
+                                        ></label>
+                                        <label class="fld"><small>Проект (path или id):</small><input id="s-gitlab-project" placeholder="group/repo" /></label>
+                                    </div>
+                                    <div class="card-act">
+                                        <button type="button" class="btn" id="btn-test-gitlab">Проверить подключение</button
+                                        ><span class="hint" id="check-gitlab"></span>
+                                    </div>
+                                </fieldset>
                             </div>
-                            <div class="card-act">
-                                <button class="link" id="btn-test-telegram">Отправить тест в чат</button><span class="hint" id="check-telegram"></span>
-                            </div>
-                        </div>
-                        <div class="panel card">
-                            <h3>JIRA <span class="badge" id="badge-jira"></span></h3>
-                            <div class="grid2">
-                                <label class="fld full"
-                                    ><small>Хост · без https://</small><input id="s-jira-host" placeholder="jira.yourcompany.com"
-                                /></label>
-                                <label class="fld"><small>Логин</small><input id="s-jira-user" /></label>
-                                <label class="fld pw"
-                                    ><small>Пароль</small><input id="s-jira-pass" type="password" /><button
-                                        type="button"
-                                        class="eye"
-                                        aria-label="Показать или скрыть"
-                                        data-target="s-jira-pass"
-                                    >
-                                        👁
-                                    </button></label
-                                >
-                            </div>
-                            <div class="card-act">
-                                <button class="link" id="btn-test-jira">Проверить подключение</button><span class="hint" id="check-jira"></span>
-                            </div>
-                        </div>
-                        <div class="panel card">
-                            <h3>GitLab <span class="badge" id="badge-gitlab"></span></h3>
-                            <div class="grid2">
-                                <label class="fld full"
-                                    ><small>Хост · без https://</small><input id="s-gitlab-host" placeholder="gitlab.yourcompany.com"
-                                /></label>
-                                <label class="fld pw"
-                                    ><small>Токен</small><input id="s-gitlab-token" type="password" /><button
-                                        type="button"
-                                        class="eye"
-                                        aria-label="Показать или скрыть"
-                                        data-target="s-gitlab-token"
-                                    >
-                                        👁
-                                    </button></label
-                                >
-                                <label class="fld"><small>Проект · path или id</small><input id="s-gitlab-project" placeholder="group/repo" /></label>
-                            </div>
-                            <div class="card-act">
-                                <button class="link" id="btn-test-gitlab">Проверить подключение</button><span class="hint" id="check-gitlab"></span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="save-bar">
-                        <button class="link" data-action="settings-cancel">Отменить изменения</button>
-                        <button class="btn-go" data-action="settings-save">Сохранить</button>
-                    </div>
-                </section>
+                        </section>
 
-                <!-- 04 Команда QA -->
-                <section class="screen" id="screen-team" hidden>
-                    <div class="page-h">
-                        <div class="kicker">Настройки / команда</div>
-                        <h2>Команда QA</h2>
-                    </div>
-                    <div class="panel">
-                        <h3>Тестировщики</h3>
-                        <p class="hint">Если репортер в списке, тикет назначается ему</p>
-                        <div class="chips" id="testers-chips"></div>
-                        <input id="testers-input" class="chip-input" placeholder="+ добавить логин (Enter или запятая)" />
-                        <h3 class="lead-h">QA-лид</h3>
-                        <p class="hint">Получает тикеты остальных репортеров</p>
-                        <div class="chips" id="lead-chip"></div>
-                        <input id="s-lead" class="chip-input" placeholder="+ логин QA-лида (Enter)" />
-                    </div>
-                    <div class="save-bar">
-                        <button class="link" data-action="settings-cancel">Отменить изменения</button>
-                        <button class="btn-go" data-action="settings-save">Сохранить</button>
-                    </div>
-                </section>
+                        <!-- Команда QA -->
+                        <section class="screen" id="screen-team" hidden>
+                            <fieldset class="panel">
+                                <legend>Тестировщики</legend>
+                                <p class="hint">Если репортер тикета в списке, тикет назначается ему.</p>
+                                <div class="chips user-list" id="testers-chips"></div>
+                                <input id="testers-input" class="chip-input" placeholder="Логин тестировщика — Enter или запятая" />
+                            </fieldset>
+                            <fieldset class="panel">
+                                <legend>QA-лид</legend>
+                                <p class="hint">Получает тикеты остальных репортеров.</p>
+                                <div class="chips user-list" id="lead-chip"></div>
+                                <input id="s-lead" class="chip-input" placeholder="Логин QA-лида — Enter" />
+                            </fieldset>
+                        </section>
 
-                <!-- 05 Оформление -->
-                <section class="screen" id="screen-appearance" hidden>
-                    <div class="page-h">
-                        <div class="kicker">Настройки / оформление</div>
-                        <h2>Оформление</h2>
-                    </div>
-                    <div class="panel">
-                        <div class="theme-cards">
-                            <button class="theme-card" data-theme-choice="light">
-                                <span class="pv pv-light"></span><b>Светлая</b><span>стекло и белые панели</span>
-                            </button>
-                            <button class="theme-card" data-theme-choice="dark">
-                                <span class="pv pv-dark"></span><b>Тёмная</b><span>градиентные пятна, стекло</span>
-                            </button>
-                            <button class="theme-card" data-theme-choice="system">
-                                <span class="pv pv-system"></span><b>Как в системе</b><span>следует настройке Windows / macOS</span>
-                            </button>
-                        </div>
-                        <p class="hint">Применяется сразу.</p>
-                    </div>
-                </section>
-            </main>
+                        <!-- Оформление -->
+                        <section class="screen" id="screen-appearance" hidden>
+                            <fieldset class="panel">
+                                <legend>Цветовая схема</legend>
+                                <div class="scheme-cards">
+                                    <button type="button" class="scheme-card" data-theme-choice="blue">
+                                        <span class="mini" data-scheme="blue"><i></i><b></b></span><span class="nm">Синяя (по умолчанию)</span>
+                                    </button>
+                                    <button type="button" class="scheme-card" data-theme-choice="olive">
+                                        <span class="mini" data-scheme="olive"><i></i><b></b></span><span class="nm">Оливковая</span>
+                                    </button>
+                                    <button type="button" class="scheme-card" data-theme-choice="silver">
+                                        <span class="mini" data-scheme="silver"><i></i><b></b></span><span class="nm">Серебристая</span>
+                                    </button>
+                                </div>
+                            </fieldset>
+                        </section>
+                    </main>
+                </div>
+
+                <!-- строка состояния -->
+                <div class="xstatus">
+                    <span class="cell grow" id="status-text"></span>
+                    <span class="cell prog-cell hidden" id="status-prog"><span class="xprog"><i></i></span></span>
+                    <span class="cell conn-row" id="side-conn-jira" data-state="off">JIRA: <b></b></span>
+                    <span class="cell conn-row" id="side-conn-telegram" data-state="off">Telegram: <b></b></span>
+                    <span class="cell conn-row" id="side-conn-gitlab" data-state="off">GitLab: <b></b></span>
+                    <span class="grip" id="size-grip" title="Изменить размер окна"></span>
+                </div>
+            </div>
         </div>
 
         <div class="popover hidden" id="status-popover"></div>
 
-        <div class="bulk-bar hidden" id="bulk-bar">
-            <span id="bulk-count"></span><span class="bulk-hint">Shift/Ctrl+клик по строке</span>
-            <button class="bb acc" id="bulk-move">Перевести в… ▾</button>
-            <button class="bb" id="bulk-skip">Не менять статус</button>
-            <button class="bb" id="bulk-reset">Сбросить к правилам</button>
-            <button class="bb-x" id="bulk-close" title="Снять выделение">✕</button>
-        </div>
-
         <div class="modal hidden" id="modal">
             <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-                <div class="modal-h"><b id="modal-title"></b><button class="bb-x" id="modal-close" aria-label="Закрыть">✕</button></div>
+                <div class="modal-h"><b id="modal-title"></b><button type="button" class="xcap cl" id="modal-close" aria-label="Закрыть"></button></div>
                 <div class="modal-body" id="modal-body"></div>
+                <div class="modal-ft"><button type="button" class="btn btn-go" id="modal-ok">OK</button></div>
             </div>
         </div>
 

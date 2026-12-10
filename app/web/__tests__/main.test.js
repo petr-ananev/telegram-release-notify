@@ -19,10 +19,10 @@ describe('main', () => {
         expect($('settings-banner').classList.contains('hidden')).toBe(false);
     });
 
-    it('applies the saved theme', async () => {
-        mockApi.get_settings.mockResolvedValue({ ...DEFAULT_SETTINGS, theme: 'dark' });
+    it('applies the saved colour scheme', async () => {
+        mockApi.get_settings.mockResolvedValue({ ...DEFAULT_SETTINGS, theme: 'olive' });
         await boot();
-        expect(document.documentElement.dataset.theme).toBe('dark');
+        expect(document.documentElement.dataset.theme).toBe('olive');
     });
 
     it('exposes python callbacks on window', async () => {
@@ -58,6 +58,28 @@ describe('main', () => {
         showScreen('appearance');
         expect($('screen-appearance').hidden).toBe(false);
         expect(document.querySelector('.nav-item.on').dataset.screen).toBe('appearance');
+    });
+
+    it('showScreen switches the toolbar set, the caption and the address', () => {
+        showScreen('rules');
+        const visible = [...document.querySelectorAll('.tool-set')].filter((t) => !t.hidden).map((t) => t.dataset.for);
+        expect(visible).toEqual(['rules']);
+        expect($('win-title').textContent).toBe('Release Notify — Правила');
+        expect($('addr-text').textContent).toBe('Release Notify\\Правила');
+        showScreen('team');
+        expect([...document.querySelectorAll('.tool-set')].filter((t) => !t.hidden).map((t) => t.dataset.for)).toEqual(['connections team']);
+    });
+
+    it('task pane links run the screen actions', async () => {
+        await boot();
+        showScreen('connections');
+        const tasks = [...$('task-actions').querySelectorAll('.task')];
+        expect(tasks.map((t) => t.textContent)).toEqual(['Отправить тест в Telegram', 'Проверить JIRA', 'Проверить GitLab']);
+        tasks[1].click();
+        expect(mockApi.test_jira).toHaveBeenCalled();
+        showScreen('appearance');
+        expect($('task-actions-panel').hidden).toBe(true);
+        expect($('task-details').textContent).toContain('применяется сразу');
     });
 });
 

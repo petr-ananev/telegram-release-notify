@@ -95,11 +95,12 @@ describe('find', () => {
         expect(state.phase).toBe('review');
         expect($('run-title').textContent).toBe('26.1.0-rc7');
         expect($('run-meta').textContent).toContain('3 коммита');
-        expect($('btn-main').textContent).toBe('Выполнить · 1 →');
+        expect($('btn-main').textContent).toBe('Выполнить (1)');
         expect(why('DEV-1')).toBe('по умолчанию');
         expect($('btn-preview').classList.contains('hidden')).toBe(false);
-        expect($('btn-preview').classList.contains('btn-ghost')).toBe(true);
-        expect($('btn-preview').textContent).toBe('Превью');
+        expect($('btn-preview').classList.contains('tbtn')).toBe(true);
+        expect($('btn-preview').textContent).toBe('Превью сообщения');
+        expect($('addr-text').textContent).toBe('Release Notify\\Запуск\\QA 26.1.0-rc7');
     });
 
     it('gitlab fetch parses the tag and shows the previous tag', async () => {
@@ -145,14 +146,14 @@ describe('rows', () => {
         await load([T({ skip_reason: 'no_path' })]);
         expect(pill('DEV-1').textContent).toBe('не менять');
         expect(why('DEV-1')).toBe('нет пути в Testing');
-        expect(row('DEV-1').querySelector('.av.none')).not.toBeNull();
+        expect(row('DEV-1').querySelector('.who.none')).not.toBeNull();
     });
 
     it('a ticket already in its QA target keeps the target and still goes to QA', async () => {
         await load([T({ status: 'Testing', skip_reason: 'already' })]);
         expect(pill('DEV-1').textContent).toBe('Testing');
         expect(why('DEV-1')).toBe('уже в Testing');
-        expect(row('DEV-1').querySelector('.av').textContent).toBe('IV');
+        expect(row('DEV-1').querySelector('.who').textContent).toBe('ivanova');
     });
 
     it('avatar follows the effective target, for sub-tasks too', async () => {
@@ -162,10 +163,10 @@ describe('rows', () => {
             T({ key: 'DEV-3', type: 'Sub-task', assignee: 'petrov' }),
             T({ key: 'DEV-4', type: 'Sub-task', target: 'Closed', assignee: 'petrov' }),
         ]);
-        expect(row('DEV-1').querySelector('.av').textContent).toBe('IV');
-        expect(row('DEV-2').querySelector('.av.warn')).not.toBeNull();
-        expect(row('DEV-3').querySelector('.av').textContent).toBe('PE');
-        expect(row('DEV-4').querySelector('.av.none')).not.toBeNull();
+        expect(row('DEV-1').querySelector('.who').textContent).toBe('ivanova');
+        expect(row('DEV-2').querySelector('.who.warn').textContent).toBe('некому назначить');
+        expect(row('DEV-3').querySelector('.who').textContent).toBe('petrov');
+        expect(row('DEV-4').querySelector('.who.none').textContent).toBe('не меняется');
     });
 
     it('unchecking a ticket updates the execute button', async () => {
@@ -173,7 +174,7 @@ describe('rows', () => {
         const cb = row('DEV-1').querySelector('input.cb');
         cb.checked = false;
         cb.dispatchEvent(new Event('change'));
-        expect($('btn-main').textContent).toBe('Выполнить · 0 →');
+        expect($('btn-main').textContent).toBe('Выполнить (0)');
         expect($('btn-main').disabled).toBe(true);
     });
 
@@ -209,7 +210,7 @@ describe('manual override', () => {
         expect(pill('DEV-1').textContent).toBe('Review');
         expect(pill('DEV-1').classList.contains('ovr')).toBe(true);
         expect(why('DEV-1')).toContain('вручную');
-        expect(row('DEV-1').querySelector('.av.none')).not.toBeNull();
+        expect(row('DEV-1').querySelector('.who.none')).not.toBeNull();
     });
 
     it('«сбросить» returns to the rule target', async () => {
@@ -237,17 +238,21 @@ describe('manual override', () => {
     });
 });
 
-describe('bulk selection', () => {
+describe('selection and bulk actions', () => {
     const three = () => [T(), T({ key: 'DEV-2' }), T({ key: 'DEV-3' })];
     const sum = (key) => row(key).querySelector('.sum');
 
-    it('ctrl-click selects rows and shows the bulk bar', async () => {
+    it('ctrl-click selects rows and enables the toolbar actions', async () => {
         await load(three());
+        expect($('bulk-skip').disabled).toBe(true);
+        expect($('bulk-move').disabled).toBe(true);
         click(sum('DEV-1'), { ctrlKey: true });
         click(sum('DEV-2'), { ctrlKey: true });
-        expect($('bulk-bar').classList.contains('hidden')).toBe(false);
-        expect($('bulk-count').textContent).toBe('Выделено 2');
+        expect([...state.selection]).toEqual(['DEV-1', 'DEV-2']);
+        expect($('bulk-skip').disabled).toBe(false);
+        expect($('bulk-move').disabled).toBe(false);
         expect(row('DEV-1').classList.contains('bsel')).toBe(true);
+        expect($('status-text').textContent).toBe('Тикетов: 3 · выделено 2');
     });
 
     it('shift-click selects a range from the anchor', async () => {
@@ -257,13 +262,30 @@ describe('bulk selection', () => {
         expect([...state.selection]).toEqual(['DEV-1', 'DEV-2', 'DEV-3']);
     });
 
-    it('plain click clears the selection', async () => {
+    it('a plain click selects only that row and fills «Подробно»', async () => {
         await load(three());
+        expect($('task-details').textContent).toContain('Выделите тикет');
         click(sum('DEV-1'), { ctrlKey: true });
         click(sum('DEV-2'), { ctrlKey: true });
         click(sum('DEV-3'));
-        expect(state.selection.size).toBe(0);
-        expect($('bulk-bar').classList.contains('hidden')).toBe(true);
+        expect([...state.selection]).toEqual(['DEV-3']);
+        const details = $('task-details').textContent;
+        expect(details).toContain('DEV-3');
+        expect(details).toContain('Правило: по умолчанию');
+        expect(details).toContain('Путь: In Progress → Review → Testing');
+        expect(details).toContain('Исполнитель: ivanova');
+    });
+
+    it('«Подробно» explains skipped and manual tickets', async () => {
+        await load([T({ skip_reason: 'no_path' }), T({ key: 'DEV-2' })]);
+        click(sum('DEV-1'));
+        expect($('task-details').textContent).toContain('нет пути в Testing');
+        expect($('task-details').textContent).toContain('Исполнитель: не меняется');
+        pill('DEV-2').click();
+        pick('Review');
+        click(sum('DEV-2'));
+        expect($('task-details').textContent).toContain('Цель выбрана вручную');
+        expect($('task-details').textContent).toContain('Путь: In Progress → Review');
     });
 
     it('bulk «Не менять» and «Сбросить к правилам»', async () => {
@@ -295,7 +317,8 @@ describe('bulk selection', () => {
         click(sum('DEV-1'), { ctrlKey: true });
         click(sum('DEV-2'), { ctrlKey: true });
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-        expect($('bulk-bar').classList.contains('hidden')).toBe(true);
+        expect(state.selection.size).toBe(0);
+        expect($('bulk-skip').disabled).toBe(true);
     });
 });
 
@@ -599,13 +622,46 @@ describe('review fixes', () => {
         expect(state.selection.has('DEV-2')).toBe(true);
     });
 
-    it('bulk bar is hidden after execute', async () => {
+    it('bulk actions are disabled after execute', async () => {
         await load(three3());
         click(sumOf('DEV-1'), { ctrlKey: true });
         click(sumOf('DEV-2'), { ctrlKey: true });
         mockApi.execute.mockResolvedValue(EXEC());
         await run.onExecute();
-        expect($('bulk-bar').classList.contains('hidden')).toBe(true);
+        expect($('bulk-skip').disabled).toBe(true);
+        expect($('bulk-move').disabled).toBe(true);
+    });
+
+    it('status bar: progress while running, a summary when done', async () => {
+        await load(three3());
+        let resolve;
+        mockApi.execute.mockReturnValue(new Promise((r) => (resolve = r)));
+        const pending = run.onExecute();
+        run.ticketProgress('DEV-1', 'done', OKR);
+        expect($('status-text').textContent).toBe('Выполнено 1 из 3');
+        expect($('status-prog').classList.contains('hidden')).toBe(false);
+        expect($('status-prog').querySelector('i').style.width).toBe('33%');
+        resolve(EXEC());
+        await pending;
+        expect($('status-prog').classList.contains('hidden')).toBe(true);
+        expect($('status-text').textContent).toBe('Готово: 1 из 1 без ошибок');
+    });
+
+    it('«Задачи» and «Назад» follow the phase', async () => {
+        const tasks = () => [...$('task-actions').querySelectorAll('.task')].map((t) => t.textContent);
+        run.init({ ...DEFAULT_SETTINGS }, nav);
+        expect(tasks()).toEqual(['Найти тикеты']);
+        expect($('btn-back').classList.contains('hidden')).toBe(true);
+        await load(three3());
+        expect(tasks()).toEqual(['Выполнить для отмеченных (3)', 'Показать сообщение']);
+        click(sumOf('DEV-1'));
+        expect(tasks()).toContain('Снять выделение');
+        mockApi.execute.mockResolvedValue(EXEC());
+        await run.onExecute();
+        expect(tasks()).toEqual(['Новый прогон', 'Показать сообщение']);
+        expect($('btn-back').classList.contains('hidden')).toBe(false);
+        $('btn-back').click();
+        expect(state.phase).toBe('input');
     });
 
     it('stale disables the checkbox and the pill', async () => {
@@ -690,7 +746,7 @@ describe('ticket columns', () => {
         run.init({ ...DEFAULT_SETTINGS, ticket_columns: { key: 0.25, task: 0.25, flow: 0.25, why: 0.25 } }, nav);
         fillManual();
         await run.onFind();
-        expect(cols()).toBe('18px minmax(0, 0.25fr) minmax(0, 0.25fr) minmax(0, 0.25fr) 28px minmax(0, 0.25fr)');
+        expect(cols()).toBe('18px minmax(0, 0.25fr) minmax(0, 0.25fr) minmax(0, 0.25fr) 128px minmax(0, 0.25fr)');
     });
 
     it('dragging a border resizes the neighbours and persists on release', async () => {

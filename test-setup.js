@@ -6,7 +6,11 @@ const API_METHODS = [
     'get_settings',
     'save_settings',
     'set_ui_prefs',
-    'set_window_theme',
+    'window_minimize',
+    'window_toggle_maximize',
+    'window_close',
+    'window_size',
+    'window_resize',
     'get_rules',
     'test_telegram',
     'test_jira',
@@ -40,25 +44,12 @@ globalThis.DEFAULT_SETTINGS = {
     gitlab_project: '',
     qa_testers: [],
     qa_lead: '',
-    theme: 'system',
+    theme: 'blue',
     last_input_mode: 'manual',
     ticket_columns: {},
     valid: true,
     gitlab_ready: false,
 };
-
-// jsdom не реализует matchMedia — управляемая заглушка.
-const media = { dark: false, listeners: new Set() };
-globalThis.__media = media;
-globalThis.matchMedia = window.matchMedia = (query) => ({
-    media: query,
-    get matches() {
-        return media.dark;
-    },
-    addEventListener: (_type, cb) => media.listeners.add(cb),
-    removeEventListener: (_type, cb) => media.listeners.delete(cb),
-});
-globalThis.fireMediaChange = () => media.listeners.forEach((cb) => cb({ matches: media.dark }));
 
 function resetApi() {
     for (const m of API_METHODS) mockApi[m].mockReset();
@@ -82,8 +73,6 @@ beforeEach(() => {
     document.body.innerHTML = rawHtml;
     document.documentElement.className = 'booting';
     delete document.documentElement.dataset.theme;
-    media.dark = false;
-    media.listeners.clear();
     resetState();
     resetApi();
 });

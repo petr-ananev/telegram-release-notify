@@ -1,16 +1,54 @@
 import { api } from './api.js';
 import { initModal } from './modal.js';
+import * as panes from './panes.js';
 import * as rules from './rules.js';
 import * as run from './run.js';
 import * as settings from './settings.js';
 import * as theme from './theme.js';
 import { $, esc } from './util.js';
+import * as win from './window.js';
 
 const SCREENS = ['run', 'rules', 'connections', 'team', 'appearance'];
+export const SCREEN_NAMES = { run: 'Запуск', rules: 'Правила', connections: 'Подключения', team: 'Команда QA', appearance: 'Оформление' };
+
+// «Задачи» разделов, кроме «Запуска» (его задачи зависят от шага и рисуются в run.js):
+// ссылки дублируют кнопки раздела, как панель задач Проводника XP.
+const TASKS = {
+    rules: [
+        ['Добавить правило', 'btn-rule-add', 'add'],
+        ['Обновить поля JIRA', 'btn-fields-refresh', 'refresh'],
+        ['Импортировать правила…', 'btn-rules-import', 'open'],
+        ['Экспортировать правила…', 'btn-rules-export', 'save'],
+    ],
+    connections: [
+        ['Отправить тест в Telegram', 'btn-test-telegram'],
+        ['Проверить JIRA', 'btn-test-jira'],
+        ['Проверить GitLab', 'btn-test-gitlab'],
+    ],
+    team: [],
+    appearance: [],
+};
+
+const HINTS = {
+    rules: 'Правила проверяются сверху вниз, срабатывает первое подходящее. «Как сработает» показывает результат на тикетах последнего поиска.',
+    connections: 'Telegram и JIRA обязательны. GitLab нужен только для режима «Из GitLab».',
+    team: 'Тикет назначается репортеру, если он тестировщик, иначе — QA-лиду.',
+    appearance: 'Цветовая схема применяется сразу и запоминается.',
+};
 
 export function showScreen(name) {
     SCREENS.forEach((s) => ($('screen-' + s).hidden = s !== name));
     document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('on', n.dataset.screen === name));
+    document.querySelectorAll('.tool-set').forEach((t) => (t.hidden = !t.dataset.for.split(' ').includes(name)));
+    win.setTitle(SCREEN_NAMES[name], `Release Notify\\${SCREEN_NAMES[name]}`);
+    if (name === 'run') {
+        run.renderChrome();
+        return;
+    }
+    panes.setTasks(TASKS[name].map(([label, id, icon]) => ({ label, icon, onClick: () => $(id).click() })));
+    panes.setDetails(`<p>${esc(HINTS[name])}</p>`);
+    panes.setStatus('');
+    panes.setProgress(null);
 }
 
 // Обычная ссылка увела бы само окно приложения со страницы; http-ссылки без target
@@ -36,6 +74,7 @@ export async function boot() {
         linksBound = true;
     }
     initModal();
+    win.init();
 
     try {
         const s = await api.get_settings();

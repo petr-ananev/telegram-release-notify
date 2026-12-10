@@ -1,12 +1,12 @@
 import { api } from './api.js';
 
 // Колонки списка тикетов: ширины — доли (fr) с суммой 1, поэтому при изменении
-// окна колонки масштабируются пропорционально. Чекбокс и аватар — фиксированные.
+// окна колонки масштабируются пропорционально. Чекбокс и исполнитель — фиксированные.
 export const COLS = ['key', 'task', 'flow', 'why'];
 export const DEFAULTS = { key: 0.127, task: 0.334, flow: 0.331, why: 0.208 };
 export const MIN_PX = { key: 70, task: 140, flow: 220, why: 90 };
-// чекбокс 18 + аватар 28 + 5 зазоров по 10 + горизонтальные паддинги панели 2×22
-const FIXED_PX = 18 + 28 + 5 * 10 + 44;
+// чекбокс 18 + исполнитель 128 + 5 зазоров по 8 + паддинги строки 2×6 + рамка списка 2×1
+const FIXED_PX = 18 + 128 + 5 * 8 + 12 + 2;
 
 let fr = { ...DEFAULTS };
 
@@ -19,7 +19,7 @@ export function setWidths(saved) {
 export const widths = () => ({ ...fr });
 
 export const template = (w = fr) =>
-    `18px minmax(0, ${w.key}fr) minmax(0, ${w.task}fr) minmax(0, ${w.flow}fr) 28px minmax(0, ${w.why}fr)`;
+    `18px minmax(0, ${w.key}fr) minmax(0, ${w.task}fr) minmax(0, ${w.flow}fr) 128px minmax(0, ${w.why}fr)`;
 
 // Перенос ширины между соседями a|b: a растёт на dx, b сужается на dx (и наоборот),
 // не уже MIN_PX у обоих. avail — ширина, которую делят колонки (px).
@@ -39,7 +39,7 @@ export const headerHtml = () =>
     '<span data-col="key">Ключ</span>' +
     '<span data-col="task"><i class="rz" data-l="key" data-r="task" title="Двойной клик — ширины по умолчанию"></i>Задача</span>' +
     '<span data-col="flow"><i class="rz" data-l="task" data-r="flow" title="Двойной клик — ширины по умолчанию"></i>Статус → цель</span>' +
-    '<span></span>' +
+    '<span>Исполнитель</span>' +
     '<span data-col="why"><i class="rz" data-l="flow" data-r="why" title="Двойной клик — ширины по умолчанию"></i>Правило</span>' +
     '</div>';
 
