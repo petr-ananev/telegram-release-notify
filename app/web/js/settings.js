@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { $, esc, initials, timeNow } from './util.js';
+import { $, esc, timeNow } from './util.js';
 
 const FIELDS = {
     bot_token: 's-bot-token',
@@ -88,8 +88,8 @@ export function renderDirty() {
 }
 
 const chipHtml = (login, i = 0) =>
-    `<span class="chip-user" data-login="${esc(login)}"><span class="av">${esc(initials(login))}</span>${esc(login)}` +
-    `<button type="button" class="chip-x" data-i="${i}">✕</button></span>`;
+    `<span class="chip-user" data-login="${esc(login)}"><i class="ic ic-user"></i>${esc(login)}` +
+    `<button type="button" class="chip-x" data-i="${i}" title="Удалить">✕</button></span>`;
 
 function renderChips() {
     $('testers-chips').innerHTML = testers.map(chipHtml).join('');

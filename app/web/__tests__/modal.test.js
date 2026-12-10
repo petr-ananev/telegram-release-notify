@@ -16,6 +16,12 @@ describe('modal', () => {
         document.getElementById('modal-close').click();
         expect(hidden()).toBe(true);
     });
+    it('the OK button hides it', () => {
+        initModal();
+        showModal('t', 'x');
+        document.getElementById('modal-ok').click();
+        expect(hidden()).toBe(true);
+    });
     it('Esc hides it', () => {
         initModal();
         initModal();

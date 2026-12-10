@@ -54,8 +54,9 @@ function cardHtml(rule, i) {
         `<div class="rule-hd"><span class="rule-drag" title="Перетащи, чтобы поменять порядок (или Alt+↑/↓)">⋮⋮</span>` +
         `<span class="rule-n">${i + 1}</span><input class="rule-name" value="${esc(rule.name)}" aria-label="Название правила" />` +
         `<span class="grow"></span>` +
-        `<button type="button" class="sw${rule.enabled ? ' on' : ''}" data-act="toggle" title="${rule.enabled ? 'Выключить' : 'Включить'}"></button>` +
-        `<button type="button" class="rule-x" data-act="delete" title="Удалить правило">✕</button></div>` +
+        `<button type="button" class="rule-on${rule.enabled ? ' on' : ''}" data-act="toggle" title="${rule.enabled ? 'Выключить' : 'Включить'}">` +
+        `<span class="xcb${rule.enabled ? ' on' : ''}"></span>Включено</button>` +
+        `<button type="button" class="rule-x" data-act="delete" title="Удалить правило"></button></div>` +
         `<div class="rule-bd"><span class="kw">если</span>${conds}` +
         `<button type="button" class="add-dashed sm" data-act="add-cond">+ условие</button>` +
         `<span class="arrow">→</span>${targetBtn(rule.target, 'target')}</div>` +

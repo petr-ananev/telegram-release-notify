@@ -21,6 +21,7 @@ const onKeydown = (e) => {
 
 export function initModal() {
     $('modal-close').onclick = closeModal;
+    $('modal-ok').onclick = closeModal;
     $('modal').onclick = (e) => {
         if (e.target.id === 'modal') closeModal();
     };
