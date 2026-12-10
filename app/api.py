@@ -10,9 +10,8 @@ from core import gitlab_client, jira_client, rules
 from core.config import INPUT_MODES, THEMES, Config, load_config, ticket_columns, update_settings
 from core.telegram import build_message, send_telegram
 from core.tickets import extract_jira_tickets
-from core.ui_theme import apply_titlebar
-
 RULES_FILE_TYPES = ("JSON (*.json)",)
+MIN_SIZE = (960, 620)   # минимальный размер окна; размерный уголок не даёт уменьшить сильнее
 
 # Поля, которые пишет экран настроек (03 Подключения + 04 Команда QA).
 SETTINGS_FIELDS = (
@@ -27,7 +26,7 @@ class Api:
     def __init__(self):
         # underscore-имена: pywebview не рефлексит приватные атрибуты js_api
         self._window = None         # проставляется в main.py после create_window
-        self._hwnd = None           # HWND окна (только Windows), проставляется в main.py на before_show
+        self._maximized = False     # окно без рамки: состояние «развёрнуто» ведём сами (и по событиям окна)
         self._jira = None
         self._issues = {}           # key -> Issue
         self._targets = {}          # key -> (target, skip_reason)
@@ -102,11 +101,33 @@ class Api:
             update_settings(patch)
         return {"ok": True}
 
-    def set_window_theme(self, theme: str) -> dict:
-        """Красит нативный заголовок окна под эффективную тему (`dark`/`light`)."""
-        if theme not in ("dark", "light"):
+    # ── окно без системной рамки: кнопки заголовка и размерный уголок ──
+    def window_minimize(self) -> dict:
+        if not self._window:
             return {"ok": False}
-        return {"ok": apply_titlebar(self._hwnd, theme == "dark")}
+        self._window.minimize()
+        return {"ok": True}
+
+    def window_toggle_maximize(self) -> dict:
+        if self._window:
+            (self._window.restore if self._maximized else self._window.maximize)()
+            self._maximized = not self._maximized
+        return {"maximized": self._maximized}
+
+    def window_close(self) -> dict:
+        if self._window:
+            self._window.destroy()
+        return {"ok": True}
+
+    def window_size(self) -> dict:
+        if not self._window:
+            return {"width": 0, "height": 0}
+        return {"width": int(self._window.width), "height": int(self._window.height)}
+
+    def window_resize(self, width, height) -> dict:
+        if self._window:
+            self._window.resize(max(MIN_SIZE[0], int(width)), max(MIN_SIZE[1], int(height)))
+        return {"ok": True}
 
     # ── правила ──
     def _catalog(self, matrix: dict, cached: list) -> list[dict]:

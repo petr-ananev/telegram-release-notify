@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from core.config import Config, load_config, save_config, update_settings
 
 
@@ -119,15 +121,15 @@ def test_gitlab_fields_do_not_affect_is_valid():
 
 def test_ui_prefs_defaults(tmp_path):
     cfg = load_config(path=tmp_path / "missing.json", load_env_file=False)
-    assert cfg.theme == "system"
+    assert cfg.theme == "blue"
     assert cfg.last_input_mode == "manual"
 
 
 def test_ui_prefs_from_json(tmp_path):
     p = tmp_path / "settings.json"
-    p.write_text(json.dumps({"theme": "dark", "last_input_mode": "gitlab"}), encoding="utf-8")
+    p.write_text(json.dumps({"theme": "olive", "last_input_mode": "gitlab"}), encoding="utf-8")
     cfg = load_config(path=p, load_env_file=False)
-    assert cfg.theme == "dark"
+    assert cfg.theme == "olive"
     assert cfg.last_input_mode == "gitlab"
 
 
@@ -135,8 +137,15 @@ def test_ui_prefs_invalid_values_fall_back(tmp_path):
     p = tmp_path / "settings.json"
     p.write_text(json.dumps({"theme": "pink", "last_input_mode": 5}), encoding="utf-8")
     cfg = load_config(path=p, load_env_file=False)
-    assert cfg.theme == "system"
+    assert cfg.theme == "blue"
     assert cfg.last_input_mode == "manual"
+
+
+@pytest.mark.parametrize("old", ["light", "dark", "system"])
+def test_legacy_themes_become_blue(tmp_path, old):
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"theme": old}), encoding="utf-8")
+    assert load_config(path=p, load_env_file=False).theme == "blue"
 
 
 def test_update_settings_patches_only_given_keys(tmp_path, monkeypatch):

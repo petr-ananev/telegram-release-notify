@@ -77,8 +77,8 @@ def test_save_settings_writes_only_connection_and_team_fields(api, monkeypatch):
 def test_set_ui_prefs_filters_keys_and_values(api, monkeypatch):
     patches = []
     monkeypatch.setattr(api_mod, "update_settings", patches.append)
-    api.set_ui_prefs({"theme": "dark", "last_input_mode": "bogus", "bot_token": "x"})
-    assert patches == [{"theme": "dark"}]
+    api.set_ui_prefs({"theme": "olive", "last_input_mode": "bogus", "bot_token": "x"})
+    assert patches == [{"theme": "olive"}]
 
 
 def test_set_ui_prefs_ignores_empty_patch(api, monkeypatch):
@@ -340,21 +340,36 @@ def test_explicit_override_on_auto_skipped_ticket_transitions(api, monkeypatch):
     assert targets == ["Review"]
 
 
-def test_set_window_theme_paints_titlebar(api, monkeypatch):
-    calls = []
-    monkeypatch.setattr(api_mod, "apply_titlebar", lambda hwnd, dark: (calls.append((hwnd, dark)), True)[1])
-    api._hwnd = 42
-    assert api.set_window_theme("dark") == {"ok": True}
-    assert api.set_window_theme("light") == {"ok": True}
-    assert calls == [(42, True), (42, False)]
+def test_window_controls(api):
+    win = MagicMock(width=1120, height=720)
+    api._window = win
+    assert api.window_minimize() == {"ok": True}
+    win.minimize.assert_called_once()
+    assert api.window_toggle_maximize() == {"maximized": True}
+    win.maximize.assert_called_once()
+    assert api.window_toggle_maximize() == {"maximized": False}
+    win.restore.assert_called_once()
+    assert api.window_size() == {"width": 1120, "height": 720}
+    api.window_resize(500, 300)
+    win.resize.assert_called_with(960, 620)          # не меньше минимального размера окна
+    api.window_resize(1300.7, 800)
+    win.resize.assert_called_with(1300, 800)
+    assert api.window_close() == {"ok": True}
+    win.destroy.assert_called_once()
 
 
-def test_set_window_theme_rejects_unknown(api, monkeypatch):
-    calls = []
-    monkeypatch.setattr(api_mod, "apply_titlebar", lambda hwnd, dark: calls.append(1))
-    assert api.set_window_theme("system") == {"ok": False}
-    assert api.set_window_theme(None) == {"ok": False}
-    assert calls == []
+def test_window_controls_without_window(api):
+    api._window = None
+    assert api.window_minimize() == {"ok": False}
+    assert api.window_toggle_maximize() == {"maximized": False}
+    assert api.window_size() == {"width": 0, "height": 0}
+    assert api.window_resize(1200, 800) == {"ok": True}
+    assert api.window_close() == {"ok": True}
+
+
+def test_titlebar_painting_is_gone(api):
+    # своя XP-рамка: системный заголовок больше не красится
+    assert not hasattr(api, "set_window_theme")
 
 
 def test_set_ui_prefs_ticket_columns(api, monkeypatch):
