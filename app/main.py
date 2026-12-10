@@ -32,15 +32,9 @@ def main() -> None:
     )
     api._window = window
 
-    def on_maximized():
-        api._maximized = True
-
-    def on_restored():
-        api._maximized = False
-
-    # развернуть/восстановить могут и система (Win+↑), и двойной клик — флаг следует за окном
-    window.events.maximized += on_maximized
-    window.events.restored += on_restored
+    # развернуть/восстановить может и система (Win+↑, панель задач) — флаг и страница следуют за окном
+    window.events.maximized += api._on_maximized
+    window.events.restored += api._on_restored
 
     if FROM_SOURCE_ON_WINDOWS:
         def on_before_show(window):

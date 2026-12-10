@@ -1,80 +1,115 @@
-:root,
-[data-theme='light'] {
-    --bg: linear-gradient(140deg, #ece6ff 0%, #f6f4ef 50%, #ffe9dc 100%);
-    --glass: rgba(255, 255, 255, 0.5);
-    --glass-border: rgba(255, 255, 255, 0.85);
-    --panel: #ffffff;
-    --panel-border: transparent;
-    --panel-shadow: 0 6px 24px rgba(60, 40, 140, 0.07);
-    --field: #f3f1ec;
-    --field-border: transparent;
-    --seg-on: #ffffff;
-    --line: #efece6;
-    --text: #16161d;
-    --muted: #6b6878;
-    --faint: #a39fb0;
-    --accent: #ff5a2a;
-    --accent-bg: #ff5a2a;
-    --accent-shadow: 0 8px 18px rgba(255, 90, 42, 0.3);
-    --nav-on: #ffffff;
-    --pill-a-bg: #f3f1ec;
-    --pill-a: #7b7889;
-    --pill-b-bg: #16161d;
-    --pill-b: #ffffff;
-    --pill-cl-bg: #e9e6df;
-    --pill-cl: #16161d;
-    --pill-bug-bg: #ff5a2a;
-    --pill-bug: #ffffff;
-    --ok: #1f9a5e;
-    --ok-bg: #e7f7ee;
-    --warn: #d9480f;
-    --warn-bg: #fff6f1;
-    --unknown: #6b7fa8;
-    --sel-bg: #fff6f1;
-    --popover: #ffffff;
-    --overlay: rgba(22, 22, 29, 0.35);
-    --bar: #16161d;
-    --bar-text: #ffffff;
-    --av-bg: linear-gradient(135deg, #6bd0ff, #7c5cff);
-    --font: -apple-system, 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
-    --mono: 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+/* Цветовые схемы Windows XP: синяя (Luna), оливковая, серебристая.
+   Общие для всех схем значения — в :root, различия — в [data-theme]. */
+:root {
+    --font: Tahoma, 'Segoe UI', Geneva, sans-serif;
+    --title-font: 'Trebuchet MS', Tahoma, sans-serif;
+    --mono: 'Lucida Console', Consolas, 'Courier New', monospace;
+    --text: #000;
+    --muted: #6d6d6d;
+    --disabled: #a1a192;
+    --window: #fff;
+    --input-border: #7f9db9;
+    --menu-border: #aca899;
+    --etched-dark: #aca899;
+    --hot: #e68b2c;
+    --hot-light: #ffc83c;
+    --info-bg: #ffffe1;
+    --info-border: #d8c779;
+    --ok: #1d7a1d;
+    --err: #c00000;
+    --warn: #a35a00;
+    --cap-close: radial-gradient(circle at 90% 90%, #cc4600 0%, #dc6527 55%, #cd7546 70%, #ffccb2 90%, #fff 100%);
+    --btn-face: linear-gradient(180deg, #fff 0%, #ecebe6 86%, #d6d0c5 100%);
+    --btn-border: #003c74;
+    --btn-hover: inset -1px 1px #fff0cf, inset 1px 2px #fdd889, inset -2px 2px #fbc761, inset 2px -2px #e5a01a;
+    --list-head: linear-gradient(#fff 0%, #f7f6f0 45%, #ebeadb 100%);
+    --list-head-line: #d6d2c2;
 }
 
-[data-theme='dark'] {
-    --bg: radial-gradient(1200px 500px at 85% -10%, #3a2a6b 0%, transparent 60%),
-        radial-gradient(900px 500px at -10% 110%, #5a2a1e 0%, transparent 55%), #121116;
-    --glass: rgba(255, 255, 255, 0.04);
-    --glass-border: rgba(255, 255, 255, 0.08);
-    --panel: rgba(255, 255, 255, 0.035);
-    --panel-border: rgba(255, 255, 255, 0.07);
-    --panel-shadow: none;
-    --field: rgba(255, 255, 255, 0.06);
-    --field-border: rgba(255, 255, 255, 0.06);
-    --seg-on: rgba(255, 255, 255, 0.14);
-    --line: rgba(255, 255, 255, 0.07);
-    --text: #f2f0f7;
-    --muted: #8f8b9e;
-    --faint: #6f6b80;
-    --accent: #ff7a4d;
-    --accent-bg: linear-gradient(135deg, #ff7a4d, #ff4f7a);
-    --accent-shadow: 0 8px 22px rgba(255, 90, 90, 0.3);
-    --nav-on: rgba(255, 255, 255, 0.08);
-    --pill-a-bg: rgba(255, 255, 255, 0.06);
-    --pill-a: #8f8b9e;
-    --pill-b-bg: rgba(160, 140, 255, 0.18);
-    --pill-b: #d9ccff;
-    --pill-cl-bg: rgba(255, 255, 255, 0.1);
-    --pill-cl: #e0dde8;
-    --pill-bug-bg: rgba(255, 122, 77, 0.18);
-    --pill-bug: #ffb39a;
-    --ok: #5fe0a0;
-    --ok-bg: rgba(95, 224, 160, 0.12);
-    --warn: #ff9b7a;
-    --warn-bg: rgba(255, 122, 77, 0.08);
-    --unknown: #8fa3cc;
-    --sel-bg: rgba(255, 122, 77, 0.08);
-    --popover: #1e1c26;
-    --overlay: rgba(0, 0, 0, 0.5);
-    --bar: #2a2733;
-    --bar-text: #ffffff;
+:root,
+[data-theme='blue'] {
+    --frame: #0831d9;
+    --frame-dark: #001ea0;
+    --tb-grad: linear-gradient(to bottom, #0997ff 0%, #0053ee 8%, #0050ee 40%, #0066ff 88%, #0066ff 93%, #005bff 95%, #003dd7 96%, #003dd7 100%);
+    --tb-text: #fff;
+    --tb-shadow: 1px 1px #0f1089;
+    --cap: radial-gradient(circle at 90% 90%, #0054e9 0%, #2263d5 55%, #4479e4 70%, #a3bbec 90%, #fff 100%);
+    --cap-border: #fff;
+    --cap-glyph: #fff;
+    --face: #ece9d8;
+    --task-grad: linear-gradient(#7ba2e7, #6375d6);
+    --panel-h: linear-gradient(to right, #fff 0%, #c6d3f7 100%);
+    --panel-h-text: #215dc6;
+    --panel-b: #d6dff7;
+    --special-h: linear-gradient(to right, #0054e3 0%, #2d71e5 100%);
+    --special-h-text: #fff;
+    --special-b: #eff3ff;
+    --sel: #316ac5;
+    --sel-text: #fff;
+    --link: #215dc6;
+    --link-hover: #428eff;
+    --gb-border: #d0d0bf;
+    --gb-label: #0046d5;
+    --btn-default: inset -1px 1px #cee7ff, inset 1px 2px #98b8ea, inset -2px 2px #bcd4f6, inset 1px -1px #89ade4, inset 2px -2px #89ade4;
+    --scroll-thumb: linear-gradient(to right, #c8d6fb 0%, #b9cbf4 50%, #a9bfef 100%);
+    --scroll-border: #b5c6ef;
+    --addr-bg: #fff;
+}
+
+[data-theme='olive'] {
+    --frame: #8ba169;
+    --frame-dark: #5f7044;
+    --tb-grad: linear-gradient(to bottom, #e5edc5 0%, #b6c58f 8%, #a5b97b 40%, #94ac69 88%, #8ba161 93%, #7c9154 95%, #6b7e45 96%, #6b7e45 100%);
+    --tb-text: #fff;
+    --tb-shadow: 1px 1px #4a5b2d;
+    --cap: radial-gradient(circle at 90% 90%, #7c9154 0%, #91a669 55%, #a6b984 70%, #dfe7c8 90%, #fff 100%);
+    --cap-border: #fff;
+    --cap-glyph: #fff;
+    --face: #ece9d8;
+    --task-grad: linear-gradient(#cfd9ac, #a3b88a);
+    --panel-h: linear-gradient(to right, #fff 0%, #e0e7b8 100%);
+    --panel-h-text: #56662d;
+    --panel-b: #f6f6ec;
+    --special-h: linear-gradient(to right, #77904c 0%, #a1b478 100%);
+    --special-h-text: #fff;
+    --special-b: #f6f6ec;
+    --sel: #93a070;
+    --sel-text: #fff;
+    --link: #56662d;
+    --link-hover: #7c9a3c;
+    --gb-border: #d0d0bf;
+    --gb-label: #56662d;
+    --btn-default: inset -1px 1px #eef2d9, inset 1px 2px #c2cf9e, inset -2px 2px #d6dfb8, inset 1px -1px #b4c48a, inset 2px -2px #b4c48a;
+    --scroll-thumb: linear-gradient(to right, #e4ebcd 0%, #d3dcb0 50%, #c2cf9e 100%);
+    --scroll-border: #c9d4a7;
+    --addr-bg: #fff;
+}
+
+[data-theme='silver'] {
+    --frame: #b5b5c8;
+    --frame-dark: #85869d;
+    --tb-grad: linear-gradient(to bottom, #fcfcfe 0%, #e6e7ef 8%, #d1d3e0 40%, #c1c4d6 88%, #b3b6c9 93%, #a5a8bd 95%, #9496ad 96%, #9496ad 100%);
+    --tb-text: #1e1e2e;
+    --tb-shadow: 0 1px rgba(255, 255, 255, 0.75);
+    --cap: radial-gradient(circle at 90% 90%, #a6a8bf 0%, #c3c5d6 55%, #dcdde8 70%, #f3f3f7 90%, #fff 100%);
+    --cap-border: #8e8fa5;
+    --cap-glyph: #3c3c55;
+    --face: #e0dfe3;
+    --task-grad: linear-gradient(#c4c8d4, #b1b3c8);
+    --panel-h: linear-gradient(to right, #fff 0%, #d6d7e0 100%);
+    --panel-h-text: #3d3d5c;
+    --panel-b: #f0f1f5;
+    --special-h: linear-gradient(to right, #777799 0%, #b0b2c6 100%);
+    --special-h-text: #fff;
+    --special-b: #f0f1f5;
+    --sel: #b2b4bf;
+    --sel-text: #000;
+    --link: #3d3d5c;
+    --link-hover: #6a6a99;
+    --gb-border: #c8c8d4;
+    --gb-label: #3d3d5c;
+    --btn-default: inset -1px 1px #fbfbfd, inset 1px 2px #c9cad8, inset -2px 2px #dfe0ea, inset 1px -1px #b6b8cc, inset 2px -2px #b6b8cc;
+    --scroll-thumb: linear-gradient(to right, #f3f3f7 0%, #e1e2ea 50%, #cfd0dc 100%);
+    --scroll-border: #c9cad6;
+    --addr-bg: #fff;
 }

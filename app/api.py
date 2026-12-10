@@ -110,9 +110,20 @@ class Api:
 
     def window_toggle_maximize(self) -> dict:
         if self._window:
-            (self._window.restore if self._maximized else self._window.maximize)()
-            self._maximized = not self._maximized
+            # желаемое состояние фиксируем до вызова: событие окна может прийти прямо внутри него
+            want = not self._maximized
+            self._maximized = want
+            (self._window.maximize if want else self._window.restore)()
         return {"maximized": self._maximized}
+
+    # события окна (развернули/восстановили системой, с панели задач, Win+↑) — сообщаем странице
+    def _on_maximized(self) -> None:
+        self._maximized = True
+        self._js("windowState", True)
+
+    def _on_restored(self) -> None:
+        self._maximized = False
+        self._js("windowState", False)
 
     def window_close(self) -> dict:
         if self._window:

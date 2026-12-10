@@ -53,6 +53,24 @@ async function boot(over, opts) {
 afterEach(() => vi.useRealTimers());
 
 describe('rules screen', () => {
+    it('opening the screen recomputes «Как сработает» for the latest search', async () => {
+        await boot();
+        await flush();
+        expect(mockApi.preview_rules).toHaveBeenCalledTimes(1);
+        mockApi.preview_rules.mockResolvedValue({
+            rows: [{ key: 'DEV-7', type: 'Bug', components: [], order: '', rule: 'Баги', target: 'Testing', skip_reason: null }],
+        });
+        rules.onShow();
+        await flush();
+        await flush();
+        expect(mockApi.preview_rules).toHaveBeenCalledTimes(2);
+        expect(document.querySelector('#rules-preview .pv-row[data-key="DEV-7"]')).not.toBeNull();
+    });
+
+    it('onShow before init is harmless', () => {
+        expect(() => rules.onShow()).not.toThrow();
+    });
+
     it('renders cards, the else card, QA chips and field info', async () => {
         await boot();
         expect(names()).toEqual(['Лишние BE/FE', 'Баги']);

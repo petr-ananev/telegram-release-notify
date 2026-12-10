@@ -18,6 +18,11 @@ let dragFrom = null;
 let bannerSource = null; // 'preview' — баннер с ошибками превью, его снимает следующее успешное превью
 
 export const getDraft = () => draft;
+
+// Раздел открыли: после нового поиска на «Запуске» превью должно считаться по нему.
+export function onShow() {
+    if (draft) schedulePreview(0);
+}
 export const isDirty = () => !!draft && !same(draft, saved);
 
 export async function init(opts = {}) {

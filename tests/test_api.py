@@ -367,6 +367,28 @@ def test_window_controls_without_window(api):
     assert api.window_close() == {"ok": True}
 
 
+def test_toggle_maximize_survives_window_events(api):
+    # событие окна может прийти прямо внутри maximize()/restore() — флаг не должен перевернуться обратно
+    win = MagicMock()
+    win.maximize.side_effect = api._on_maximized
+    win.restore.side_effect = api._on_restored
+    api._window = win
+    assert api.window_toggle_maximize() == {"maximized": True}
+    assert api.window_toggle_maximize() == {"maximized": False}
+    win.maximize.assert_called_once()
+    win.restore.assert_called_once()
+
+
+def test_window_state_events_reach_the_page(api):
+    api._window = MagicMock()
+    api._on_maximized()
+    assert api._maximized is True
+    api._window.evaluate_js.assert_called_with("windowState(true)")
+    api._on_restored()
+    assert api._maximized is False
+    api._window.evaluate_js.assert_called_with("windowState(false)")
+
+
 def test_titlebar_painting_is_gone(api):
     # своя XP-рамка: системный заголовок больше не красится
     assert not hasattr(api, "set_window_theme")

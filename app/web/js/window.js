@@ -57,6 +57,8 @@ function bindGrip(grip) {
 }
 
 export function init() {
+    // Python сообщает о развёртывании/восстановлении не через наши кнопки (Win+↑, панель задач)
+    window.windowState = setMaximized;
     $('win-min').onclick = () => api.window_minimize().catch(() => {});
     $('win-max').onclick = toggleMaximize;
     $('win-close').onclick = () => api.window_close().catch(() => {});

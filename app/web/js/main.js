@@ -45,6 +45,7 @@ export function showScreen(name) {
         run.renderChrome();
         return;
     }
+    if (name === 'rules') rules.onShow();
     panes.setTasks(TASKS[name].map(([label, id, icon]) => ({ label, icon, onClick: () => $(id).click() })));
     panes.setDetails(`<p>${esc(HINTS[name])}</p>`);
     panes.setStatus('');

@@ -23,6 +23,14 @@ describe('window chrome', () => {
         expect(mockApi.window_toggle_maximize).toHaveBeenCalledTimes(1);
     });
 
+    it('python reports maximize/restore done outside the caption buttons', () => {
+        win.init();
+        window.windowState(true);
+        expect($('app-window').classList.contains('maximized')).toBe(true);
+        window.windowState(false);
+        expect($('app-window').classList.contains('maximized')).toBe(false);
+    });
+
     it('setTitle updates the caption and the address bar', () => {
         win.setTitle('Правила', 'Release Notify\\Правила');
         expect($('win-title').textContent).toBe('Release Notify — Правила');
