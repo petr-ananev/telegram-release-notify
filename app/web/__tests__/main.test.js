@@ -30,6 +30,7 @@ describe('main', () => {
         expect(typeof window.appendLog).toBe('function');
         expect(typeof window.ticketProgress).toBe('function');
         expect(typeof window.telegramProgress).toBe('function');
+        expect(typeof window.updateProgress).toBe('function');
     });
 
     it('sidebar navigates between screens', async () => {

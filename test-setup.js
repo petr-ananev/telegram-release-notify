@@ -22,6 +22,8 @@ const API_METHODS = [
     'refresh_jira_fields',
     'export_rules',
     'import_rules',
+    'check_update',
+    'install_update',
 ];
 
 const mockApi = Object.fromEntries(API_METHODS.map((m) => [m, vi.fn()]));
@@ -45,6 +47,7 @@ globalThis.DEFAULT_SETTINGS = {
     ticket_columns: {},
     valid: true,
     gitlab_ready: false,
+    app_version: 'v1.0.0',
 };
 
 // jsdom не реализует matchMedia — управляемая заглушка.

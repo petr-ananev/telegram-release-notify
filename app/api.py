@@ -6,11 +6,12 @@ from pathlib import Path
 
 import webview
 
-from core import gitlab_client, jira_client, rules
+from core import gitlab_client, jira_client, rules, updater
 from core.config import INPUT_MODES, THEMES, Config, load_config, ticket_columns, update_settings
 from core.telegram import build_message, send_telegram
 from core.tickets import extract_jira_tickets
 from core.ui_theme import apply_titlebar
+from core.version import VERSION
 
 RULES_FILE_TYPES = ("JSON (*.json)",)
 
@@ -33,6 +34,7 @@ class Api:
         self._targets = {}          # key -> (target, skip_reason)
         self._siblings = {}         # parent key -> сабтаски родителя (для условия «порядок сабтаски»)
         self._last_message = None   # для «Повторить отправку»
+        self._release = None        # последний релиз из check_update — его и ставит install_update
         self._busy = False
         self._busy_lock = threading.Lock()
 
@@ -80,7 +82,8 @@ class Api:
 
     def get_settings(self) -> dict:
         cfg = load_config()
-        return {**cfg.__dict__, "valid": cfg.is_valid(), "gitlab_ready": cfg.gitlab_ready()}
+        return {**cfg.__dict__, "valid": cfg.is_valid(), "gitlab_ready": cfg.gitlab_ready(),
+                "app_version": VERSION}
 
     def save_settings(self, data: dict) -> dict:
         cfg = self._config_from(data)
@@ -445,6 +448,51 @@ class Api:
         cfg = load_config()
         matrix = jira_client.load_workflow_matrix(log=self._log)
         return self._process(cfg, matrix, key, target)
+
+    # ── обновление приложения из GitHub Releases ──
+    def check_update(self) -> dict:
+        try:
+            release = updater.latest_release()
+        except Exception as e:
+            return {"current": VERSION, "error": str(e)[:200]}
+        self._release = release
+        target, reason = updater.install_target()
+        if target is not None and updater.pick_asset(release.assets) is None:
+            reason = "no_asset"
+        return {
+            "current": VERSION,
+            "latest": release.tag,
+            "newer": updater.is_newer(release.tag, VERSION),
+            "dev": updater.parse_version(VERSION) is None,
+            "url": release.url,
+            "can_install": reason is None,
+            "reason": reason,
+        }
+
+    def install_update(self) -> dict:
+        return self._guarded(self._install_update)
+
+    def _install_update(self) -> dict:
+        release = self._release
+        if release is None:
+            try:
+                release = updater.latest_release()
+            except Exception as e:
+                return {"ok": False, "error": str(e)[:200], "url": updater.RELEASES_PAGE}
+        try:
+            target = updater.install(release, lambda pct: self._js("updateProgress", pct))
+            updater.restart(target)
+        except updater.UpdateError as e:
+            return {"ok": False, "reason": e.reason, "error": str(e), "url": release.url}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:200], "url": release.url}
+        self._close_soon()
+        return {"ok": True}
+
+    def _close_soon(self) -> None:
+        # ответ должен успеть уйти в JS; новый экземпляр к этому времени ещё распаковывается
+        if self._window:
+            threading.Timer(0.5, self._window.destroy).start()
 
     def resend_telegram(self) -> dict:
         return self._guarded(lambda: self._resend_telegram())

@@ -4,6 +4,7 @@ import * as rules from './rules.js';
 import * as run from './run.js';
 import * as settings from './settings.js';
 import * as theme from './theme.js';
+import * as update from './update.js';
 import { $, esc } from './util.js';
 
 const SCREENS = ['run', 'rules', 'connections', 'team', 'appearance'];
@@ -29,6 +30,7 @@ export async function boot() {
     window.appendLog = run.appendLog;
     window.ticketProgress = run.ticketProgress;
     window.telegramProgress = run.telegramProgress;
+    window.updateProgress = update.progress;
 
     document.querySelectorAll('.nav-item').forEach((n) => (n.onclick = () => showScreen(n.dataset.screen)));
     if (!linksBound) {
@@ -43,6 +45,7 @@ export async function boot() {
         settings.init(s);
         run.init(s, showScreen);
         rules.init({ onSaved: run.applyRetarget }).catch(() => {});
+        update.init(s.app_version).catch(() => {});
 
         if (s.valid) {
             showScreen('run');

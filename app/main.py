@@ -1,9 +1,11 @@
 import ctypes
 import sys
+import threading
 
 import webview
 
 from app.api import Api
+from core import updater
 from core.config import load_config
 from core.resources import resource_path
 from core.ui_theme import apply_titlebar, is_dark, window_background
@@ -17,6 +19,12 @@ def main() -> None:
     if FROM_SOURCE_ON_WINDOWS:
         # Свой AppUserModelID: иначе панель задач группирует окно с python.exe и берёт его иконку.
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ReleaseNotify.dev")
+
+    # Хвосты прошлого обновления (exe.old и т.п.). Старый процесс в этот момент ещё закрывается
+    # и держит свой файл, поэтому с задержкой; не вышло — удалим при следующем запуске.
+    cleanup = threading.Timer(5, updater.cleanup)
+    cleanup.daemon = True
+    cleanup.start()
 
     api = Api()
     theme = load_config().theme

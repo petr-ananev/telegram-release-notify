@@ -55,6 +55,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+
+      # версия для самообновления: релизная сборка знает свой тег, сборки с main остаются "dev"
+      - name: Stamp version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: echo "VERSION = \"${GITHUB_REF_NAME}\"" > core/version.py
+
       - run: python -m PyInstaller build.spec --noconfirm
 
       - name: Package (Windows)

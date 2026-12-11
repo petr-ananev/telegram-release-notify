@@ -120,6 +120,48 @@
     font-weight: 600;
 }
 
+/* версия и обновление приложения */
+.update {
+    margin: 10px 4px 0;
+    padding: 0 6px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+.update-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: var(--mono);
+}
+.update-check {
+    font-size: 11px;
+    color: var(--muted);
+    border-bottom: 1px dashed currentColor;
+}
+.update-check:hover:not(:disabled) {
+    color: var(--text);
+}
+.update-msg {
+    margin-top: 4px;
+    color: var(--text);
+}
+.update-actions {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+.update-actions .btn-dark {
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 11.5px;
+}
+.update-page {
+    color: var(--accent);
+}
+
 /* ── контент ── */
 .content {
     flex: 1;

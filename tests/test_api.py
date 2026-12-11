@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -6,7 +7,7 @@ import pytest
 
 import app.api as api_mod
 from app.api import Api
-from core import rules
+from core import rules, updater
 from core.jira_client import AssignResult, TransitionResult
 
 WF = {
@@ -530,3 +531,148 @@ def test_execute_assigns_only_for_configured_qa_statuses(api, monkeypatch, cfg):
                         lambda *a, **k: assigned.append(1) or AssignResult(True, "t1", ""))
     api.execute(["T-1"], "QA", "1", "1")
     assert assigned == []
+
+
+# ── обновление приложения ──
+
+REL = updater.Release("v2.0.0", "https://github.com/r/releases/tag/v2.0.0",
+                      [{"name": "ReleaseNotify-windows.exe", "url": "https://x/w.exe", "size": 3}])
+
+
+def _updater(monkeypatch, current="v1.0.0", release=REL, target=(Path("C:/apps/R.exe"), None), asset=True):
+    monkeypatch.setattr(api_mod, "VERSION", current)
+    if isinstance(release, Exception):
+        def boom(*a, **k):
+            raise release
+        monkeypatch.setattr(api_mod.updater, "latest_release", boom)
+    else:
+        monkeypatch.setattr(api_mod.updater, "latest_release", lambda *a, **k: release)
+    monkeypatch.setattr(api_mod.updater, "install_target", lambda *a, **k: target)
+    monkeypatch.setattr(api_mod.updater, "pick_asset", lambda assets, *a: assets[0] if asset else None)
+
+
+def test_get_settings_reports_app_version(api, monkeypatch, cfg):
+    monkeypatch.setattr(api_mod, "VERSION", "v1.4.0")
+    assert api.get_settings()["app_version"] == "v1.4.0"
+
+
+def test_check_update_newer(api, monkeypatch):
+    _updater(monkeypatch)
+    assert api.check_update() == {"current": "v1.0.0", "latest": "v2.0.0", "newer": True, "dev": False,
+                                  "url": REL.url, "can_install": True, "reason": None}
+
+
+def test_check_update_same_version_and_dev(api, monkeypatch):
+    _updater(monkeypatch, current="v2.0.0")
+    assert api.check_update()["newer"] is False
+    _updater(monkeypatch, current="dev")
+    r = api.check_update()
+    assert r["newer"] is False and r["dev"] is True
+
+
+@pytest.mark.parametrize("target, asset, reason", [
+    ((None, "source"), True, "source"),
+    ((None, "translocated"), True, "translocated"),
+    ((Path("C:/R.exe"), None), False, "no_asset"),
+])
+def test_check_update_cannot_install(api, monkeypatch, target, asset, reason):
+    _updater(monkeypatch, target=target, asset=asset)
+    r = api.check_update()
+    assert r["can_install"] is False and r["reason"] == reason
+
+
+def test_check_update_network_error(api, monkeypatch):
+    _updater(monkeypatch, release=RuntimeError("403 rate limit exceeded"))
+    assert api.check_update() == {"current": "v1.0.0", "error": "403 rate limit exceeded"}
+
+
+class _ClosingWin:
+    def __init__(self):
+        self.js, self.destroyed = [], False
+
+    def evaluate_js(self, code):
+        self.js.append(code)
+
+    def destroy(self):
+        self.destroyed = True
+
+
+def test_install_update_installs_restarts_and_closes(api, monkeypatch):
+    _updater(monkeypatch)
+    api.check_update()
+    calls = []
+
+    def install(release, progress):
+        progress(40)
+        calls.append(("install", release.tag))
+        return Path("C:/apps/R.exe")
+
+    monkeypatch.setattr(api_mod.updater, "install", install)
+    monkeypatch.setattr(api_mod.updater, "restart", lambda target: calls.append(("restart", target)))
+    monkeypatch.setattr(api, "_close_soon", lambda: calls.append(("close",)))
+    api._window = _ClosingWin()
+    assert api.install_update() == {"ok": True}
+    assert calls == [("install", "v2.0.0"), ("restart", Path("C:/apps/R.exe")), ("close",)]
+    assert api._window.js == ["updateProgress(40)"]
+
+
+def test_install_update_fetches_release_when_not_checked(api, monkeypatch):
+    _updater(monkeypatch)
+    seen = []
+    monkeypatch.setattr(api_mod.updater, "install", lambda release, progress: seen.append(release) or Path("x"))
+    monkeypatch.setattr(api_mod.updater, "restart", lambda target: None)
+    monkeypatch.setattr(api, "_close_soon", lambda: None)
+    assert api.install_update() == {"ok": True} and seen == [REL]
+
+
+def test_install_update_reports_update_error(api, monkeypatch):
+    _updater(monkeypatch)
+
+    def install(release, progress):
+        raise updater.UpdateError("readonly")
+
+    monkeypatch.setattr(api_mod.updater, "install", install)
+    restarted = []
+    monkeypatch.setattr(api_mod.updater, "restart", restarted.append)
+    assert api.install_update() == {"ok": False, "reason": "readonly", "error": "readonly", "url": REL.url}
+    assert restarted == []
+
+
+def test_install_update_reports_other_errors(api, monkeypatch):
+    _updater(monkeypatch)
+
+    def install(release, progress):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(api_mod.updater, "install", install)
+    r = api.install_update()
+    assert r["ok"] is False and "disk full" in r["error"] and r["url"] == REL.url
+
+
+def test_install_update_without_network(api, monkeypatch):
+    _updater(monkeypatch, release=RuntimeError("offline"))
+    r = api.install_update()
+    assert r == {"ok": False, "error": "offline", "url": updater.RELEASES_PAGE}
+
+
+def test_install_update_is_guarded(api, monkeypatch):
+    _updater(monkeypatch)
+    api._busy = True
+    assert api.install_update() == {"error": "busy"}
+
+
+def test_close_soon_destroys_window(api, monkeypatch):
+    started = []
+
+    class _Timer:
+        def __init__(self, delay, fn):
+            started.append(delay)
+            self.fn = fn
+
+        def start(self):
+            self.fn()
+
+    monkeypatch.setattr(api_mod.threading, "Timer", _Timer)
+    api._window = _ClosingWin()
+    api._close_soon()
+    assert api._window.destroyed and started and started[0] > 0
