@@ -435,7 +435,9 @@ def test_save_rules_validates_and_retargets(api, monkeypatch, cfg):
     res = api.save_rules(bad)
     assert res["ok"] is False and res["errors"] and patches == []
     off = rules.default_ruleset()
-    off["rules"][0]["enabled"] = False
+    for r in off["rules"]:
+        if r["name"] == "Лишние BE/FE-сабтаски":
+            r["enabled"] = False
     res = api.save_rules(off)
     assert res["ok"] is True and patches == [{"rules": off}]
     assert {t["key"]: t["target"] for t in res["tickets"]} == {"DEV-10": "Closed", "DEV-11": "Closed"}

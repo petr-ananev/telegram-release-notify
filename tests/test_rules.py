@@ -8,7 +8,7 @@ STATUSES = ["Closed", "DEV Ready For Testing", "In Progress", "Review", "Testing
 
 
 def raw(key="DEV-1", type_="Task", components=(), parent=None, created="2026-11-01T10:00:00.000+0300",
-        **fields):
+        parent_type=None, **fields):
     f = {
         "issuetype": {"name": type_, "subtask": type_ == "Sub-task"},
         "components": [{"name": c} for c in components],
@@ -18,6 +18,9 @@ def raw(key="DEV-1", type_="Task", components=(), parent=None, created="2026-11-
     }
     if parent:
         f["parent"] = {"key": parent}
+        if parent_type:
+            # как в JIRA: родитель сабтаски приходит с кратким fields (summary, status, issuetype…)
+            f["parent"]["fields"] = {"summary": "Parent", "issuetype": {"name": parent_type, "subtask": False}}
     return {"key": key, "fields": f}
 
 
@@ -28,8 +31,9 @@ def sib(key, created, summary, *components):
     return {"key": key, "created": created, "summary": summary, "components": list(components)}
 
 
-def sub(key, summary, created, parent="DEV-1", components=()):
-    return raw(key, "Sub-task", components, parent=parent, created=created, summary=summary)
+def sub(key, summary, created, parent="DEV-1", components=(), parent_type=None):
+    return raw(key, "Sub-task", components, parent=parent, created=created, summary=summary,
+               parent_type=parent_type)
 
 
 # Сабтаски DEV-83968 как в JIRA: компонент BackEnd стоит и на AN, и на QA
@@ -126,6 +130,26 @@ def test_summary_prefix_condition():
     assert rules.matches(cond(rules.SUMMARY_PREFIX, "empty"), raw(summary=""), None)
 
 
+# ── тип родителя ──
+
+@pytest.mark.parametrize("issue, expected", [
+    (sub("DEV-2", "BE - x", T1, parent_type="Bug"), ["Bug"]),
+    (sub("DEV-2", "BE - x", T1, parent_type="New Feature"), ["New Feature"]),
+    (sub("DEV-2", "BE - x", T1), []),                                    # родитель без fields
+    (raw("DEV-2", "Task"), []),                                          # нет родителя
+])
+def test_parent_type_values(issue, expected):
+    assert rules.field_values(issue["fields"], rules.PARENT_TYPE) == expected
+
+
+def test_parent_type_condition():
+    bug_parent = cond(rules.PARENT_TYPE, "in", "bug")
+    assert rules.matches(bug_parent, sub("DEV-2", "BE - x", T1, parent_type="Bug"), None)
+    assert not rules.matches(bug_parent, sub("DEV-2", "BE - x", T1, parent_type="Task"), None)
+    assert not rules.matches(bug_parent, raw("DEV-2", "Bug"), None)
+    assert rules.matches(cond(rules.PARENT_TYPE, "empty"), raw("DEV-2", "Task"), None)
+
+
 # ── порядок сабтаски ──
 
 def test_position_first_by_created():
@@ -215,8 +239,24 @@ def test_default_ruleset_closes_single_be_and_fe_next_to_an_and_qa():
         assert rules.resolve(rs, me, DEV_83968) == Resolution("Closed", "Сабтаски")
 
 
+def test_default_ruleset_keeps_bug_subtasks_open():
+    rs = rules.default_ruleset()
+    bug_rule = Resolution("Testing", "Сабтаски багов")
+    two = [sib("DEV-10", T1, "BE - a"), sib("DEV-11", T2, "BE - b")]
+    assert rules.resolve(rs, sub("DEV-10", "BE - a", T1, parent_type="Bug"), two) == bug_rule
+    assert rules.resolve(rs, sub("DEV-11", "BE - b", T2, parent_type="Bug"), two) == bug_rule
+    assert rules.resolve(rs, sub("DEV-12", "QA - c", T3, parent_type="Bug"), two) == bug_rule
+    # сабтаски остальных родителей закрываются как раньше
+    assert rules.resolve(rs, sub("DEV-10", "BE - a", T1, parent_type="Task"), two) == Resolution("Closed", "Сабтаски")
+    assert rules.resolve(rs, sub("DEV-10", "BE - a", T1, parent_type="New Feature"), two).target == "Closed"
+
+
+def _default_rule(name):
+    return next(r for r in rules.default_ruleset()["rules"] if r["name"] == name)
+
+
 def test_default_ruleset_uses_summary_prefix_not_components():
-    cond_fields = [c["field"] for c in rules.default_ruleset()["rules"][0]["conditions"]]
+    cond_fields = [c["field"] for c in _default_rule("Лишние BE/FE-сабтаски")["conditions"]]
     assert rules.SUMMARY_PREFIX in cond_fields and "components" not in cond_fields
 
 
@@ -229,7 +269,9 @@ def test_default_ruleset_is_a_fresh_copy():
 def test_needs_siblings():
     rs = rules.default_ruleset()
     assert rules.needs_siblings(rs)
-    rs["rules"][0]["enabled"] = False
+    for r in rs["rules"]:
+        if r["name"] == "Лишние BE/FE-сабтаски":
+            r["enabled"] = False
     assert not rules.needs_siblings(rs)
 
 

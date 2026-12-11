@@ -323,9 +323,12 @@ def test_base_catalog():
     cat = jc.base_catalog(WF2)
     ids = [f["id"] for f in cat]
     assert ids == ["issuetype", "components", "status", "labels", "priority", "fixVersions", "reporter",
-                   "@summary_prefix", "@subtask_order"]
+                   "@summary_prefix", "@parent_type", "@subtask_order"]
     by = {f["id"]: f for f in cat}
     assert by["issuetype"]["values"] == ["Sub-task", "Task"]
+    # без кэша полей тип родителя выбирается из типов матрицы
+    assert by["@parent_type"] == {"id": "@parent_type", "name": "Тип родителя", "kind": "list", "multi": False,
+                                  "values": ["Sub-task", "Task"], "group": "computed"}
     assert by["status"]["values"] == jc.all_statuses(WF2)
     assert by["labels"]["values"] is None and by["reporter"]["values"] is None
     assert by["@subtask_order"]["kind"] == "computed"
@@ -387,5 +390,12 @@ def test_merge_catalog_enriches_frequent_and_drops_duplicates():
     assert by["components"]["values"] == ["BE", "FE"] and by["components"]["group"] == "frequent"
     assert by["components"]["name"] == "Компонент"
     assert by["issuetype"]["values"] == ["Sub-task", "Task"]      # матрица важнее кэша
+    assert by["@parent_type"]["values"] == ["Epic"]                 # родитель — любой тип проекта
+    assert by["@parent_type"]["group"] == "computed"
     assert by["customfield_1"]["group"] == "project"
     assert merged[-1]["id"] == "customfield_1"
+
+
+def test_merge_catalog_keeps_matrix_parent_types_without_cached_issuetype():
+    merged = jc.merge_catalog(jc.base_catalog(WF2), [])
+    assert {f["id"]: f for f in merged}["@parent_type"]["values"] == ["Sub-task", "Task"]

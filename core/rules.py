@@ -14,6 +14,7 @@ from datetime import datetime
 VERSION = 1
 SUBTASK_ORDER = "@subtask_order"          # вычисляемое условие «порядок сабтаски»
 SUMMARY_PREFIX = "@summary_prefix"        # вычисляемое поле «префикс названия» (BE, FE, AN, QA…)
+PARENT_TYPE = "@parent_type"              # вычисляемое поле «тип родителя» (Bug, Task…)
 DEFAULT_LABEL = "по умолчанию"            # имя «правила», когда сработало «иначе»
 OPS = ("in", "not_in", "empty", "not_empty", "contains", "is")
 VALUE_OPS = ("in", "not_in", "contains", "is")
@@ -22,6 +23,16 @@ ORDER_VALUES = ("first", "not_first")
 _DEFAULT = {
     "version": VERSION,
     "rules": [
+        {
+            # у сабтасок нет статуса DEV Ready For Testing, поэтому Testing
+            "name": "Сабтаски багов",
+            "enabled": True,
+            "conditions": [
+                {"field": "issuetype", "label": "Тип задачи", "op": "in", "values": ["Sub-task"]},
+                {"field": PARENT_TYPE, "label": "Тип родителя", "op": "in", "values": ["Bug"]},
+            ],
+            "target": "Testing",
+        },
         {
             "name": "Лишние BE/FE-сабтаски",
             "enabled": True,
@@ -88,6 +99,10 @@ def field_values(fields: dict, field_id: str) -> list[str]:
     if field_id == SUMMARY_PREFIX:
         prefix = summary_prefix(fields.get("summary"))
         return [prefix] if prefix else []
+    if field_id == PARENT_TYPE:
+        # JIRA отдаёт родителя сабтаски с кратким fields, в нём есть issuetype
+        parent = fields.get("parent") or {}
+        return _flatten((parent.get("fields") or {}).get("issuetype"))
     return _flatten(fields.get(field_id))
 
 

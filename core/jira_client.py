@@ -257,12 +257,14 @@ def field_kind(schema: dict | None) -> tuple[str, bool]:
 
 
 def base_catalog(workflow_matrix: dict) -> list[dict]:
-    """Частые поля + вычисляемые «Префикс названия» и «Порядок сабтаски»; доступны и без JIRA."""
+    """Частые поля + вычисляемые «Префикс названия», «Тип родителя» и «Порядок сабтаски»; доступны и без JIRA."""
     values = {"issuetype": sorted(workflow_matrix), "status": all_statuses(workflow_matrix)}
     items = [{"id": fid, "name": name, "kind": "list", "multi": fid in ("components", "labels", "fixVersions"),
               "values": values.get(fid), "group": "frequent"} for fid, name in FREQUENT_FIELDS]
     items.append({"id": "@summary_prefix", "name": "Префикс названия", "kind": "list", "multi": False,
                   "values": None, "group": "computed"})
+    items.append({"id": "@parent_type", "name": "Тип родителя", "kind": "list", "multi": False,
+                  "values": values["issuetype"], "group": "computed"})
     items.append({"id": "@subtask_order", "name": "Порядок сабтаски", "kind": "computed", "multi": False,
                   "values": ["first", "not_first"], "group": "computed"})
     return items
@@ -326,9 +328,15 @@ def merge_catalog(base: list[dict], cached: list[dict]) -> list[dict]:
     by_id = {f["id"]: f for f in cached}
     merged = []
     for item in base:
-        extra = by_id.get(item["id"])
-        if extra and item["values"] is None and item["id"] not in _FREE_INPUT:
-            item = {**item, "values": extra.get("values")}
+        if item["id"] == "@parent_type":
+            # родитель — любой тип проекта (New Feature, Epic…), а в матрице только типы с переходами
+            types = (by_id.get("issuetype") or {}).get("values")
+            if types:
+                item = {**item, "values": types}
+        else:
+            extra = by_id.get(item["id"])
+            if extra and item["values"] is None and item["id"] not in _FREE_INPUT:
+                item = {**item, "values": extra.get("values")}
         merged.append(item)
     known = {f["id"] for f in base}
     return merged + [f for f in cached if f["id"] not in known]
